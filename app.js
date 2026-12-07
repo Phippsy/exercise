@@ -583,6 +583,19 @@ class WorkoutTracker {
       { passive: true },
     );
 
+    let scrollEndTimer = null;
+    window.addEventListener(
+      "scroll",
+      () => {
+        document.body.classList.add("is-scrolling");
+        if (scrollEndTimer) window.clearTimeout(scrollEndTimer);
+        scrollEndTimer = window.setTimeout(() => {
+          document.body.classList.remove("is-scrolling");
+        }, 140);
+      },
+      { passive: true },
+    );
+
     // Daily quote - no interactions needed
 
     // Workout search
@@ -1749,6 +1762,10 @@ class WorkoutTracker {
     const bottomActionBtnText = document.getElementById("bottomActionBtnText");
 
     if (!bottomBackBar) return;
+
+    const exerciseContext =
+      viewId === "exerciseListView" || viewId === "exerciseDetailView";
+    document.body.classList.toggle("exercise-context", exerciseContext);
 
     // Show back bar for non-main views
     if (viewId === "workoutListView") {

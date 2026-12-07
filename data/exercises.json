@@ -3519,6 +3519,348 @@
                     "form_video": null
                 }
             ]
+        },
+        {
+            "id": 42,
+            "name": "Pincha Month - Week 1 Foundation",
+            "seed_version": 1,
+            "date": null,
+            "notes": "Week 1: build wrist tolerance, shoulder elevation and controlled forearm loading. Keep every set crisp and stop before position breaks.",
+            "exercises": [
+                {
+                    "name": "Wrist Rocks",
+                    "muscle_group": "Forearms",
+                    "sets": 2,
+                    "reps": "10-20",
+                    "weight_kg": 0,
+                    "notes": "Quadruped. Rock slowly forward and back over the wrists, keeping fingers active.",
+                    "form_video": null
+                },
+                {
+                    "name": "Serratus Wall Slides",
+                    "muscle_group": "Serratus Anterior",
+                    "sets": 3,
+                    "reps": "8-12",
+                    "weight_kg": 0,
+                    "notes": "Forearms on wall. Ribs down and shoulder blades glide upward without forcing the low back.",
+                    "form_video": "https://www.youtube.com/watch?v=XwQEKFHYBHw"
+                },
+                {
+                    "name": "Dolphin Scap Push-Ups",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "8-12",
+                    "weight_kg": 0,
+                    "notes": "Forearms down, hips high. Push the floor away for strong protraction, then allow a controlled return.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dolphin Rock-Backs",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "6-10",
+                    "weight_kg": 0,
+                    "notes": "Rock shoulders past the wrists, then return. Keep forearms heavy and the ribs tucked.",
+                    "form_video": null
+                },
+                {
+                    "name": "Wall-Facing Forearm Hold",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "20-30 sec",
+                    "weight_kg": 0,
+                    "notes": "Start feet low. Push the floor away, breathe calmly and stop if the lower back opens.",
+                    "form_video": null
+                },
+                {
+                    "name": "Forearm Plank Protraction Hold",
+                    "muscle_group": "Core",
+                    "sets": 3,
+                    "reps": "20-30 sec",
+                    "weight_kg": 0,
+                    "notes": "Push the floor away and round the upper back slightly while keeping the posterior chain active.",
+                    "form_video": null
+                },
+                {
+                    "name": "Hollow Body Mini Hold",
+                    "muscle_group": "Core",
+                    "sets": 3,
+                    "reps": "20-30 sec",
+                    "weight_kg": 0,
+                    "notes": "Exhale fully, ribs down and lower back heavy. Bend knees if the back lifts.",
+                    "form_video": null
+                }
+            ]
+        },
+        {
+            "id": 43,
+            "name": "Pincha Month - Week 2 Strength",
+            "seed_version": 1,
+            "date": null,
+            "notes": "Week 2: increase closed-chain shoulder strength. Quality loading beats extra volume.",
+            "exercises": [
+                {
+                    "name": "Wrist Rocks",
+                    "muscle_group": "Forearms",
+                    "sets": 2,
+                    "reps": "10-15",
+                    "weight_kg": 0,
+                    "notes": "Gradually load the wrists before the heavier shoulder work.",
+                    "form_video": null
+                },
+                {
+                    "name": "Pike Push-Up / Elevated Pike Push-Up",
+                    "muscle_group": "Shoulders",
+                    "sets": 4,
+                    "reps": "5-8",
+                    "weight_kg": 0,
+                    "notes": "Use feet elevated for a stronger overhead pattern. Lower for 2-3 seconds and press tall.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dolphin Scap Push-Ups",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "8-12",
+                    "weight_kg": 0,
+                    "notes": "Pause briefly at full protraction. Aim for shoulder movement, not bending the elbows.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dolphin Walks",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "6-10",
+                    "weight_kg": 0,
+                    "notes": "Walk the feet toward the elbows to load the shoulders, then walk back with control.",
+                    "form_video": null
+                },
+                {
+                    "name": "Wall-Facing Forearm Hold",
+                    "muscle_group": "Shoulders",
+                    "sets": 4,
+                    "reps": "20-40 sec",
+                    "weight_kg": 0,
+                    "notes": "Move the feet slightly higher only if the body remains straight and the ribs stay down.",
+                    "form_video": null
+                },
+                {
+                    "name": "TRX Body Saw",
+                    "muscle_group": "Core",
+                    "sets": 3,
+                    "reps": "8-12",
+                    "weight_kg": 0,
+                    "notes": "Forearms on the floor, feet in TRX if available. Otherwise use a forearm plank saw.",
+                    "form_video": null
+                },
+                {
+                    "name": "Landmine Shoulder Press",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "6-10 each side",
+                    "weight_kg": 30,
+                    "notes": "Keep the overhead arm and rib cage connected. Moderate load with full control.",
+                    "form_video": null
+                }
+            ]
+        },
+        {
+            "id": 44,
+            "name": "Pincha Month - Week 3 Skill",
+            "seed_version": 1,
+            "date": null,
+            "notes": "Week 3: convert strength into tuck and wall-assisted Pincha. Practise low-volume, high-quality attempts.",
+            "exercises": [
+                {
+                    "name": "Plank Leans",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "8-12",
+                    "weight_kg": 0,
+                    "notes": "From straight-arm plank, shift the shoulders past the wrists while keeping the arms locked.",
+                    "form_video": null
+                },
+                {
+                    "name": "Tuck Planche Lean Variations",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "8-15 sec",
+                    "weight_kg": 0,
+                    "notes": "Lean forward with knees tucked and feet light. Build horizontal shoulder strength.",
+                    "form_video": null
+                },
+                {
+                    "name": "Tuck Pincha Wall Attempts",
+                    "muscle_group": "Shoulders",
+                    "sets": 5,
+                    "reps": "5-10 sec",
+                    "weight_kg": 0,
+                    "notes": "Face the wall. Float or lift with tucked knees, shoulders over elbows and ribs down. Exit deliberately.",
+                    "form_video": null
+                },
+                {
+                    "name": "Wall-Facing Forearm Hold",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "20-40 sec",
+                    "weight_kg": 0,
+                    "notes": "Use a straight-body hold to build confidence and alignment after tuck attempts.",
+                    "form_video": null
+                },
+                {
+                    "name": "Straddle Press Negatives Against Wall",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "3-5",
+                    "weight_kg": 0,
+                    "notes": "Lower slowly from a wall-supported straddle. Stop if the shoulders lose their high, active position.",
+                    "form_video": null
+                },
+                {
+                    "name": "Pike Shoulder Taps",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "6-10",
+                    "weight_kg": 0,
+                    "notes": "Per side. Keep hips stacked and resist shifting while tapping.",
+                    "form_video": null
+                },
+                {
+                    "name": "Hollow Body Hold",
+                    "muscle_group": "Core",
+                    "sets": 3,
+                    "reps": "20-40 sec",
+                    "weight_kg": 0,
+                    "notes": "Build the anti-extension line needed to keep the legs from arching the low back.",
+                    "form_video": null
+                }
+            ]
+        },
+        {
+            "id": 45,
+            "name": "Pincha Month - Week 4 Integration",
+            "seed_version": 1,
+            "date": null,
+            "notes": "Week 4: integrate alignment, strength and confidence while slightly reducing volume to arrive fresh.",
+            "exercises": [
+                {
+                    "name": "Wrist Rocks",
+                    "muscle_group": "Forearms",
+                    "sets": 2,
+                    "reps": "10-15",
+                    "weight_kg": 0,
+                    "notes": "Use a short warm-up rather than fatiguing the wrists.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dolphin Scap Push-Ups",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "8-10",
+                    "weight_kg": 0,
+                    "notes": "Refresh scapular elevation and protraction before inversion work.",
+                    "form_video": null
+                },
+                {
+                    "name": "Elevated Pike Holds",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "20-30 sec",
+                    "weight_kg": 0,
+                    "notes": "Feet on a box, press hips above shoulders and push the floor away.",
+                    "form_video": null
+                },
+                {
+                    "name": "Wall-Facing Forearm Hold",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "20-40 sec",
+                    "weight_kg": 0,
+                    "notes": "Choose a height that allows a calm, stacked, pain-free line.",
+                    "form_video": null
+                },
+                {
+                    "name": "Tuck or Straddle Pincha Attempts",
+                    "muscle_group": "Shoulders",
+                    "sets": 6,
+                    "reps": "3-10 sec",
+                    "weight_kg": 0,
+                    "notes": "Aim for 1-2 clean wall-assisted attempts, then experiment with a small lift-off. Quality over maximum time.",
+                    "form_video": null
+                },
+                {
+                    "name": "Wall-Facing Handstand Holds",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "20-30 sec",
+                    "weight_kg": 0,
+                    "notes": "Belly to wall. Rehearse the stacked overhead line and active shoulder position.",
+                    "form_video": null
+                },
+                {
+                    "name": "Hollow Body Hold",
+                    "muscle_group": "Core",
+                    "sets": 3,
+                    "reps": "20-40 sec",
+                    "weight_kg": 0,
+                    "notes": "Finish with the trunk line needed to prevent an arched lower back in Pincha.",
+                    "form_video": null
+                }
+            ]
+        },
+        {
+            "id": 46,
+            "name": "Pincha Month - 5-Minute Daily Micro-Practice",
+            "seed_version": 1,
+            "date": null,
+            "notes": "Use daily on non-heavy shoulder days. Keep it short and leave with 1-2 high-quality reps in reserve.",
+            "exercises": [
+                {
+                    "name": "Wrist Rocks",
+                    "muscle_group": "Forearms",
+                    "sets": 1,
+                    "reps": "30-60 sec",
+                    "weight_kg": 0,
+                    "notes": "Warm slowly rather than aggressively stretching the wrists.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dolphin Scap Push-Ups",
+                    "muscle_group": "Shoulders",
+                    "sets": 2,
+                    "reps": "8-10",
+                    "weight_kg": 0,
+                    "notes": "Push the floor away first, then return slowly.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dolphin Rock-Backs",
+                    "muscle_group": "Shoulders",
+                    "sets": 2,
+                    "reps": "6-8",
+                    "weight_kg": 0,
+                    "notes": "Explore shoulders moving past the wrists without losing forearm pressure.",
+                    "form_video": null
+                },
+                {
+                    "name": "Wall-Facing Forearm Hold",
+                    "muscle_group": "Shoulders",
+                    "sets": 2,
+                    "reps": "15-30 sec",
+                    "weight_kg": 0,
+                    "notes": "Breathe calmly and finish before shoulder position collapses.",
+                    "form_video": null
+                },
+                {
+                    "name": "Tuck Pincha Wall Attempts",
+                    "muscle_group": "Shoulders",
+                    "sets": 3,
+                    "reps": "3-8 sec",
+                    "weight_kg": 0,
+                    "notes": "Optional once familiar. Use a controlled exit and stop if alignment or wrists become painful.",
+                    "form_video": null
+                }
+            ]
         }
     ],
     "collections": [
@@ -3577,6 +3919,13 @@
             "color": "#22c55e",
             "description": "Running support sessions for strength, calves, trunk control, scapular stability, and mobility.",
             "workoutIds": [39, 40, 41]
+        },
+        {
+            "id": 108,
+            "name": "Pincha Mayurasana - Month 1",
+            "color": "#c084fc",
+            "description": "Four-week forearm balance block plus a 5-minute daily micro-practice. Focus: wrist tolerance, shoulder mobility, scapular control, strength and Pincha skill.",
+            "workoutIds": [42, 43, 44, 45, 46]
         }
     ]
 }
