@@ -79,6 +79,7 @@ async function run() {
 
   await page.screenshot({
     path: resolve(OUT_DIR, "iphone-pull-ups.png"),
+    animations: "disabled",
     fullPage: false,
   });
 

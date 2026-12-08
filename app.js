@@ -10,6 +10,8 @@ class WorkoutTracker {
     this.exerciseLibrary = []; // Master list of all available exercises
     this.collections = []; // User-defined workout folders/tags
     this.activeCollectionId = null; // null = All
+    this.weeklyCollectionId = Number(localStorage.getItem("weeklyCollectionId")) || 108;
+    this.weeklyOffset = 0;
     this.quotes = [];
     this.currentWorkout = null;
     this.currentExercise = null;
@@ -267,6 +269,9 @@ class WorkoutTracker {
           ...new Set([...(collection.workoutIds || []), ...seed.workoutIds]),
         ];
         collection.description = seed.description;
+        if (!collection.weeklyGoals && seed.weeklyGoals) {
+          collection.weeklyGoals = structuredClone(seed.weeklyGoals);
+        }
         collection.seed_version = seed.seed_version;
         revised = true;
       });
@@ -578,6 +583,11 @@ class WorkoutTracker {
   // ============================================
 
   setupEventListeners() {
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) this.renderWeeklyProgramme();
+    });
+    window.addEventListener("focus", () => this.renderWeeklyProgramme());
+
     // Theme toggle
     this.bindButtons(["themeToggleBtn", "mobileThemeToggleBtn"], () => {
       this.toggleTheme();
@@ -1518,6 +1528,7 @@ class WorkoutTracker {
     const views = document.querySelectorAll(".view");
     views.forEach((view) => view.classList.add("hidden"));
     document.getElementById(viewId).classList.remove("hidden");
+    if (viewId === "workoutListView") this.renderWeeklyProgramme();
     this.updateBottomBackBar(viewId);
     this.updateHeaderContextTitle();
     this.autoResizeExerciseTitles();
@@ -1870,7 +1881,216 @@ class WorkoutTracker {
   // Workout List View
   // ============================================
 
+  getProgrammeGoals(collection) {
+    const availableIds = new Set(
+      this.workouts.filter((workout) => collection.workoutIds.includes(workout.id))
+        .map((workout) => workout.id),
+    );
+    const goals = collection.weeklyGoals || this.workouts
+      .filter((workout) => availableIds.has(workout.id))
+      .map((workout) => ({
+        label: workout.name,
+        workoutIds: [workout.id],
+        target: 1,
+        launchWorkoutId: workout.id,
+      }));
+    return goals.map((goal) => {
+      const workoutIds = goal.workoutIds.filter((id) => availableIds.has(id));
+      return {
+        ...goal,
+        workoutIds,
+        launchWorkoutId: workoutIds.includes(goal.launchWorkoutId)
+          ? goal.launchWorkoutId : workoutIds[0],
+      };
+    }).filter((goal) => goal.workoutIds.length > 0);
+  }
+
+  getProgrammeWeek(collection, now = new Date(), offset = 0) {
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - (start.getDay() + 6) % 7 + offset * 7);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7);
+    const ids = new Set(collection.workoutIds);
+    const finished = new Map();
+    const started = new Map();
+    const add = (map, entry) => {
+      const date = new Date(entry.date);
+      if (!ids.has(entry.workoutId) || !(date >= start && date < end && date <= now)) return;
+      const key = this.getLocalDateKey(date);
+      if (!map.has(entry.workoutId)) map.set(entry.workoutId, new Set());
+      map.get(entry.workoutId).add(key);
+    };
+    this.workoutHistory.forEach((entry) => {
+      if (entry.totalSets > 0 || entry.exercises?.some((exercise) => exercise.sets > 0)) {
+        add(finished, entry);
+      }
+    });
+    this.sessions.forEach((entry) => {
+      if (entry.sets?.length > 0) add(started, entry);
+    });
+    const datesFor = (map, workoutIds) =>
+      new Set(workoutIds.flatMap((id) => [...(map.get(id) || [])]));
+    const goals = this.getProgrammeGoals(collection).map((goal) => {
+      const completedDays = datesFor(finished, goal.workoutIds);
+      const startedDays = datesFor(started, goal.workoutIds);
+      completedDays.forEach((date) => startedDays.delete(date));
+      return { ...goal, completedDays, startedDays };
+    });
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(date.getDate() + index);
+      const key = this.getLocalDateKey(date);
+      const done = [...finished.values()].filter((dates) => dates.has(key)).length;
+      const inProgress = [...started.entries()].filter(([id, dates]) =>
+        dates.has(key) && !finished.get(id)?.has(key)).length;
+      return { date, key, done, inProgress };
+    });
+    const target = goals.reduce((sum, goal) => sum + goal.target, 0);
+    const completed = goals.reduce((sum, goal) =>
+      sum + Math.min(goal.target, goal.completedDays.size), 0);
+    const workouts = this.workouts.filter((workout) => ids.has(workout.id))
+      .map((workout) => ({
+        name: workout.name,
+        completedDays: datesFor(finished, [workout.id]),
+        startedDays: new Set([...(started.get(workout.id) || [])]
+          .filter((date) => !finished.get(workout.id)?.has(date))),
+      }))
+      .filter((workout) => workout.completedDays.size || workout.startedDays.size);
+    return { start, end, goals, days, target, completed, workouts };
+  }
+
+  renderWeeklyProgramme() {
+    const container = document.getElementById("weeklyProgramme");
+    if (!container) return;
+    const collection = this.collections.find((item) => item.id === this.weeklyCollectionId)
+      || this.collections[0];
+    container.classList.toggle("hidden", !collection);
+    if (!collection) return;
+    this.weeklyCollectionId = collection.id;
+    const now = new Date();
+    const week = this.getProgrammeWeek(collection, now, this.weeklyOffset);
+    const currentWeek = this.weeklyOffset === 0;
+    const settingsOpen = container.querySelector(".weekly-settings")?.open;
+    const breakdownOpen = container.querySelector(".weekly-breakdown")?.open;
+    const lastDay = week.days[6].date;
+    const formatDate = (date) => date.toLocaleDateString(undefined, {
+      month: "short", day: "numeric",
+    });
+    const daysLabel = (dates) => [...dates].sort().map((key) => {
+      const day = week.days.find((item) => item.key === key);
+      return day.date.toLocaleDateString(undefined, { weekday: "short" });
+    }).join(", ");
+    const progress = week.target ? Math.round(week.completed / week.target * 100) : 0;
+    container.innerHTML = `
+      <div class="weekly-heading">
+        <div>
+          <p class="weekly-eyebrow">YOUR TRAINING RHYTHM</p>
+          <h2 id="weeklyProgrammeTitle">${currentWeek ? "This week" : "Week in review"}</h2>
+        </div>
+        <div class="weekly-navigation">
+          <button type="button" class="weekly-icon-btn" data-week-step="-1" aria-label="Previous week">&#8249;</button>
+          <span>${this.escapeHtml(formatDate(week.start))} - ${this.escapeHtml(formatDate(lastDay))}</span>
+          <button type="button" class="weekly-icon-btn" data-week-step="1" aria-label="Next week" ${currentWeek ? "disabled" : ""}>&#8250;</button>
+        </div>
+      </div>
+      <label class="weekly-programme-picker">
+        <span class="sr-only">Weekly programme</span>
+        <select id="weeklyProgrammeSelect">${this.collections.map((item) =>
+          `<option value="${item.id}" ${item.id === collection.id ? "selected" : ""}>${this.escapeHtml(item.name)}</option>`
+        ).join("")}</select>
+      </label>
+      <div class="weekly-progress-copy" role="status">
+        <strong>${week.completed}<span> / ${week.target} planned sessions</span></strong>
+        <span>${week.target && week.completed === week.target ? "Weekly goals met" : "One session at a time"}</span>
+      </div>
+      <progress class="weekly-progress" value="${week.completed}" max="${week.target || 1}" aria-label="Weekly goal progress">${progress}%</progress>
+      <ol class="weekly-days" aria-label="Monday to Sunday activity">
+        ${week.days.map((day) => `
+          <li class="${day.done ? "has-completed" : day.inProgress ? "has-started" : ""} ${day.key === this.getLocalDateKey(now) ? "is-today" : ""}">
+            <span class="sr-only">${this.escapeHtml(formatDate(day.date))}${day.key === this.getLocalDateKey(now) ? ", today" : ""}: ${day.done} finished, ${day.inProgress} started. </span>
+            <span aria-hidden="true">${day.date.toLocaleDateString(undefined, { weekday: "short" }).slice(0, 1)}</span>
+            <span class="weekly-day-number" aria-hidden="true">${day.date.getDate()}</span>
+          </li>`).join("")}
+      </ol>
+      <ul class="weekly-goals">
+        ${week.goals.map((goal, index) => {
+          const met = goal.target > 0 && goal.completedDays.size >= goal.target;
+          const status = [
+            goal.completedDays.size ? `Done ${daysLabel(goal.completedDays)}` : "Not finished yet",
+            goal.startedDays.size ? `Started ${daysLabel(goal.startedDays)}` : "",
+          ].filter(Boolean).join(" · ");
+          return `
+            <li class="weekly-goal ${met ? "is-met" : ""}">
+              <span class="weekly-goal-check" aria-hidden="true">${met ? "&#10003;" : ""}</span>
+              <div class="weekly-goal-content">
+                <div class="weekly-goal-title"><h3>${this.escapeHtml(goal.label)}</h3><span>${goal.target ? `${goal.completedDays.size} / ${goal.target}` : `${goal.completedDays.size} days`}<span class="sr-only"> finished</span></span></div>
+                <p>${this.escapeHtml(status)}</p>
+                ${goal.workoutIds.length > 1 ? `
+                  <label class="weekly-drill-picker"><span class="sr-only">Workout for ${this.escapeHtml(goal.label)}</span>
+                    <select data-goal-workout="${index}">${goal.workoutIds.map((id) => {
+                      const workout = this.workouts.find((item) => item.id === id);
+                      return `<option value="${id}" ${id === goal.launchWorkoutId ? "selected" : ""}>${this.escapeHtml(workout.name)}</option>`;
+                    }).join("")}</select>
+                  </label>` : ""}
+              </div>
+              <button type="button" class="weekly-start-btn" data-start-goal="${index}" aria-label="Open ${this.escapeHtml(goal.label)}">&#8599;</button>
+            </li>`;
+        }).join("")}
+      </ul>
+      ${week.goals.length ? "" : '<p class="weekly-help">Add workouts to this collection in Manage to build your weekly checklist.</p>'}
+      <p class="weekly-help">Counted once per workout day after <strong>Finish Workout</strong>. Short practice counts too; you don't need a full drill session each time.</p>
+      ${week.workouts.length ? `
+        <details class="weekly-breakdown" ${breakdownOpen ? "open" : ""}>
+          <summary>Workout breakdown (${week.workouts.length})</summary>
+          <ul>${week.workouts.map((workout) => `
+            <li><strong>${this.escapeHtml(workout.name)}</strong>
+              <span>${workout.completedDays.size} finished${workout.completedDays.size ? ` (${this.escapeHtml(daysLabel(workout.completedDays))})` : ""}${workout.startedDays.size ? ` · ${workout.startedDays.size} started (${this.escapeHtml(daysLabel(workout.startedDays))})` : ""}</span>
+            </li>`).join("")}</ul>
+        </details>` : ""}
+      <details class="weekly-settings" ${settingsOpen ? "open" : ""}>
+        <summary>Adjust weekly goals</summary>
+        <p class="weekly-help">Targets repeat each week. Choose 0 to track without a target. Changes also apply when reviewing past weeks.</p>
+        ${week.goals.map((goal, index) => `
+          <label class="weekly-target-label"><span>${this.escapeHtml(goal.label)}</span><input type="number" min="0" max="7" step="1" required inputmode="numeric" value="${goal.target}" data-goal-target="${index}" aria-label="${this.escapeHtml(goal.label)} days per week" /></label>`).join("")}
+      </details>
+    `;
+    container.querySelector("#weeklyProgrammeSelect").addEventListener("change", (event) => {
+      this.weeklyCollectionId = Number(event.target.value);
+      localStorage.setItem("weeklyCollectionId", String(this.weeklyCollectionId));
+      this.renderWeeklyProgramme();
+    });
+    container.querySelectorAll("[data-week-step]").forEach((button) => {
+      button.addEventListener("click", () => {
+        this.weeklyOffset = Math.min(0, this.weeklyOffset + Number(button.dataset.weekStep));
+        this.renderWeeklyProgramme();
+      });
+    });
+    container.querySelectorAll("[data-start-goal]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const goal = week.goals[Number(button.dataset.startGoal)];
+        this.showExerciseList(this.workouts.find((workout) => workout.id === goal.launchWorkoutId));
+      });
+    });
+    container.querySelectorAll("[data-goal-workout], [data-goal-target]").forEach((input) => {
+      input.addEventListener("change", () => {
+        if (!input.reportValidity()) return;
+        const goals = this.getProgrammeGoals(collection);
+        if (input.dataset.goalTarget !== undefined) {
+          goals[Number(input.dataset.goalTarget)].target = Number(input.value);
+        } else {
+          goals[Number(input.dataset.goalWorkout)].launchWorkoutId = Number(input.value);
+        }
+        collection.weeklyGoals = goals;
+        collection.updatedAt = new Date().toISOString();
+        this.saveCollections();
+        this.renderWeeklyProgramme();
+      });
+    });
+  }
+
   renderWorkoutList() {
+    this.renderWeeklyProgramme();
     const container = document.getElementById("workoutList");
     container.innerHTML = "";
     const activeFilters = this.workoutFilters;
@@ -8439,6 +8659,7 @@ class WorkoutTracker {
       deviceName: this.driveDeviceName || this._defaultDeviceName(),
       data: {
         workouts: this.workouts,
+        workoutCollections: this.collections,
         exerciseLibrary: this.exerciseLibrary,
         workoutSessions: this.sessions,
         workoutHistory: this.workoutHistory,
@@ -8463,6 +8684,10 @@ class WorkoutTracker {
     if (Array.isArray(d.workouts)) {
       this.workouts = d.workouts;
       localStorage.setItem("workouts", JSON.stringify(this.workouts));
+    }
+    if (Array.isArray(d.workoutCollections)) {
+      this.collections = d.workoutCollections;
+      localStorage.setItem("workoutCollections", JSON.stringify(this.collections));
     }
     if (Array.isArray(d.exerciseLibrary)) {
       this.exerciseLibrary = d.exerciseLibrary;
@@ -8538,6 +8763,7 @@ class WorkoutTracker {
 
     const merged = {
       workouts: mergeById(ld.workouts, rd.workouts, (w) => w.id),
+      workoutCollections: mergeById(ld.workoutCollections, rd.workoutCollections, (c) => c.id),
       exerciseLibrary: mergeById(ld.exerciseLibrary, rd.exerciseLibrary, (e) =>
         (e.name || "").toLowerCase(),
       ),

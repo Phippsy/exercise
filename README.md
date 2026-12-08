@@ -115,6 +115,45 @@ Run the programme and collection-upgrade checks with:
 node --test scripts/pincha-program.test.mjs
 ```
 
+## Weekly programme dashboard
+
+The **This week** card at the top of the home screen shows a local-time,
+Monday-to-Sunday checklist. Pick any collection to track it as a programme.
+Pincha starts with Maintenance A once, Maintenance B once, and practice on
+three separate days. These are adjustable targets, not a requirement to
+complete a full drill workout each time.
+
+- Use the arrow beside a goal to open that workout immediately.
+- Under Pincha practice, choose the current week's drill template or the
+  short micro-practice. The app does not advance drill weeks automatically.
+- A non-empty **Finish Workout** history entry counts as done. Saved exercise
+  sets without a finish show as started, not completed.
+- Repeated finishes on the same day count once per workout; different Pincha
+  drill templates on the same day count as one practice day.
+- Use the date arrows to review earlier weeks. No manual reset is needed
+  when Monday arrives.
+- Expand **Workout breakdown** for the frequency and days of each actual
+  workout, including individual drill templates within the practice goal.
+- **Adjust weekly goals** changes the recurring target (0-7 days). Zero keeps
+  tracking activity without a target. Goal changes apply to past-week reviews
+  too; historical target snapshots are not stored.
+
+Goals and the selected drill template are stored with collections and included
+in Google Drive push/pull/merge. The selected dashboard programme stays local
+to the device. Older Drive backups without collections leave these goals intact.
+
+With the local server running, exercise the browser workflow with:
+
+```bash
+node scripts/weekly-programme-smoke-test.mjs
+BROWSER=webkit node scripts/weekly-programme-smoke-test.mjs
+node scripts/iphone-smoke-test.mjs
+```
+
+The weekly browser checks cover quick starts, save/finish behaviour, goal
+editing, persistence, past weeks, light/dark themes and 320/375/393/1280px
+viewports. WebKit requires `npx playwright install webkit` once.
+
 ## Design Philosophy
 
 This application follows these core principles:

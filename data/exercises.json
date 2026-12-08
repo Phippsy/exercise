@@ -4121,10 +4121,15 @@
         {
             "id": 108,
             "name": "Pincha Mayurasana - Month 1",
-            "seed_version": 1,
+            "seed_version": 2,
             "color": "#c084fc",
             "description": "Every week: Full-Body Maintenance A + B, about 48 hours apart, plus the current week's Pincha drill session. Optional easy micro-practice replaces, not adds to, shoulder drills. Keep usual aerobic activity. Week 4: reduce strength volume. See maintenance workout notes for recovery guidance.",
-            "workoutIds": [42, 43, 44, 45, 46, 47, 48]
+            "workoutIds": [42, 43, 44, 45, 46, 47, 48],
+            "weeklyGoals": [
+                { "label": "Maintenance A", "workoutIds": [47], "target": 1, "launchWorkoutId": 47 },
+                { "label": "Maintenance B", "workoutIds": [48], "target": 1, "launchWorkoutId": 48 },
+                { "label": "Pincha practice", "workoutIds": [42, 43, 44, 45, 46], "target": 3, "launchWorkoutId": 42 }
+            ]
         }
     ]
 }

@@ -105,3 +105,102 @@ test("the collection upgrade is one-time and respects subsequent membership edit
   assert.equal(reloaded.description, "My own schedule");
   assert.equal(new Set(reloaded.workoutIds).size, reloaded.workoutIds.length);
 });
+
+test("weekly activity uses local Monday-Sunday boundaries, including year and DST changes", () => {
+  const { tracker } = createTracker();
+  tracker.workouts = data.workouts;
+  tracker.sessions = [];
+  tracker.workoutHistory = [];
+  for (const [now, monday, sunday] of [
+    [new Date(2027, 0, 3, 23, 59), "2026-12-28", "2027-01-03"],
+    [new Date(2027, 0, 4, 0, 0), "2027-01-04", "2027-01-10"],
+    [new Date(2026, 2, 8, 23, 59), "2026-03-02", "2026-03-08"],
+    [new Date(2026, 10, 1, 23, 59), "2026-10-26", "2026-11-01"],
+  ]) {
+    const week = tracker.getProgrammeWeek(pincha, now);
+    assert.equal(tracker.getLocalDateKey(week.start), monday);
+    assert.equal(week.days[6].key, sunday);
+    assert.equal(week.end.getHours(), 0);
+    assert.equal(week.end.getDay(), 1);
+  }
+});
+
+test("weekly goals distinguish started from finished and deduplicate practice days", () => {
+  const { tracker } = createTracker();
+  tracker.workouts = data.workouts;
+  const at = (day, hour = 12) => new Date(2026, 11, day, hour).toISOString();
+  const history = (workoutId, day, totalSets = 3) => ({
+    workoutId, date: at(day), totalSets,
+  });
+  tracker.workoutHistory = [
+    history(47, 7), history(47, 7), history(47, 8),
+    history(42, 8), history(46, 8),
+    history(48, 6), history(48, 14), history(48, 9, 0),
+    { workoutId: 48, date: "invalid", totalSets: 3 },
+    history(39, 9),
+  ];
+  tracker.sessions = [
+    { workoutId: 47, date: at(7), sets: [{ reps: 8 }] },
+    { workoutId: 48, date: at(9), sets: [{ reps: 10 }] },
+    { workoutId: 43, date: at(8), sets: [{ reps: 8 }] },
+    { workoutId: 44, date: at(9), sets: [] },
+  ];
+  const week = tracker.getProgrammeWeek(pincha, new Date(2026, 11, 9, 20));
+  assert.equal(week.target, 5);
+  assert.equal(week.completed, 2, "extra A visits must not fill B or practice goals");
+  assert.equal(week.goals[0].completedDays.size, 2);
+  assert.equal(week.goals[0].startedDays.size, 0);
+  assert.equal(week.goals[1].completedDays.size, 0);
+  assert.equal(week.goals[1].startedDays.size, 1);
+  assert.equal(week.goals[2].completedDays.size, 1, "two practice templates on Tuesday count as one day");
+  assert.equal(week.goals[2].startedDays.size, 0);
+  assert.equal(week.workouts.length, 5);
+  assert.equal(week.workouts.find((workout) => workout.name === "Pincha Month - Full-Body Maintenance A").completedDays.size, 2);
+  assert.equal(week.days[2].done, 0);
+  assert.equal(week.days[2].inProgress, 1);
+  const previous = tracker.getProgrammeWeek(pincha, new Date(2026, 11, 9, 20), -1);
+  assert.equal(previous.goals[1].completedDays.size, 1);
+});
+
+test("goals can be disabled, and deleted collection members cannot be launched", () => {
+  const { tracker } = createTracker();
+  tracker.workouts = data.workouts;
+  tracker.workoutHistory = [];
+  tracker.sessions = [];
+  const collection = structuredClone(pincha);
+  collection.weeklyGoals[0].target = 0;
+  collection.workoutIds = collection.workoutIds.filter((id) => id !== 42);
+  const week = tracker.getProgrammeWeek(collection);
+  assert.equal(week.target, 4);
+  assert.equal(week.goals[2].launchWorkoutId, 43);
+  collection.workoutIds = [];
+  assert.equal(tracker.getProgrammeGoals(collection).length, 0);
+});
+
+test("weekly goal edits survive Drive payload round trips and newer edits win merges", async () => {
+  const { tracker } = createTracker();
+  await tracker.loadWorkouts();
+  tracker.sessions = [];
+  tracker.workoutHistory = [];
+  tracker.activeSessionDrafts = {};
+  tracker._defaultDeviceName = () => "Test";
+  const local = tracker.collections.find((collection) => collection.id === 108);
+  local.weeklyGoals[2].target = 4;
+  local.updatedAt = "2026-12-08T10:00:00Z";
+  const payload = JSON.parse(JSON.stringify(tracker._buildSyncPayload()));
+  const { tracker: second, storage } = createTracker();
+  second.loadUserName = () => {};
+  second._applySyncPayload(payload);
+  assert.equal(second.collections.find((collection) => collection.id === 108).weeklyGoals[2].target, 4);
+  assert.ok(storage.has("workoutCollections"));
+
+  const remotePayload = structuredClone(payload);
+  const remote = remotePayload.data.workoutCollections.find((collection) => collection.id === 108);
+  remote.weeklyGoals[2].target = 2;
+  remote.updatedAt = "2026-12-08T11:00:00Z";
+  const merged = tracker._mergePayload(remotePayload);
+  assert.equal(merged.data.workoutCollections.find((collection) => collection.id === 108).weeklyGoals[2].target, 2);
+  second._applySyncPayload({ data: { workouts: data.workouts } });
+  assert.equal(second.collections.find((collection) => collection.id === 108).weeklyGoals[2].target, 4,
+    "older payloads without collections must not erase weekly goals");
+});
