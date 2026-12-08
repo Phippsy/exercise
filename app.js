@@ -252,8 +252,25 @@ class WorkoutTracker {
       const additions = (seedCollections || []).filter(
         (c) => !existingIds.has(c.id),
       );
-      if (additions.length > 0) {
-        this.collections.push(...additions);
+      this.collections.push(...additions);
+      let revised = false;
+      (seedCollections || []).forEach((seed) => {
+        const collection = this.collections.find((c) => c.id === seed.id);
+        if (
+          !seed.seed_version ||
+          seed.seed_version <= (collection.seed_version || 0)
+        ) {
+          return;
+        }
+
+        collection.workoutIds = [
+          ...new Set([...(collection.workoutIds || []), ...seed.workoutIds]),
+        ];
+        collection.description = seed.description;
+        collection.seed_version = seed.seed_version;
+        revised = true;
+      });
+      if (additions.length > 0 || revised) {
         this.saveCollections();
       }
     } else {
@@ -265,6 +282,7 @@ class WorkoutTracker {
 
     // Normalise: every collection needs an id, name, and workoutIds array.
     this.collections = this.collections.map((c, index) => ({
+      ...c,
       id: c.id || Date.now() + index,
       name: c.name || "Untitled collection",
       color: c.color || "#8566b3",

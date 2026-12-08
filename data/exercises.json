@@ -3861,6 +3861,204 @@
                     "form_video": null
                 }
             ]
+        },
+        {
+            "id": 47,
+            "name": "Pincha Month - Full-Body Maintenance A",
+            "seed_version": 1,
+            "date": null,
+            "notes": "Repeat once EVERY week for all four weeks, alongside Maintenance B and the current week's Pincha drills. This replaces a normal gym session; do not stack it on top. Leave about 48 hours between strength sessions. Use familiar, controlled loads with 2-3 reps in reserve, rest 2-3 minutes on compounds and 60-90 seconds on accessories. If practising Pincha first, choose just two drills for 5-10 easy minutes, not the whole drill workout. Week 4: reduce 3-set exercises to 2 sets. Stop painful movements and have a qualified teacher check inversion setup and exits.",
+            "exercises": [
+                {
+                    "name": "Pull-Ups",
+                    "muscle_group": "Back",
+                    "sets": 3,
+                    "reps": "6-8",
+                    "weight_kg": 0,
+                    "notes": "Bodyweight or assistance as needed. Keep 2-3 clean reps in reserve; no grinding.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dumbbell Chest Press",
+                    "muscle_group": "Chest",
+                    "sets": 3,
+                    "reps": "8-10",
+                    "weight_kg": null,
+                    "notes": "Use a familiar moderate dumbbell load, recorded per dumbbell. Keep shoulder blades supported and stop before failure.",
+                    "form_video": null
+                },
+                {
+                    "name": "Reverse Lunge / RFESS",
+                    "muscle_group": "Quads/Glutes",
+                    "sets": 3,
+                    "reps": "8-10 each leg",
+                    "weight_kg": null,
+                    "notes": "Use a controlled load and comfortable range. Retain unilateral leg strength without chasing soreness.",
+                    "form_video": null
+                },
+                {
+                    "name": "Stiff-Leg Deadlift / RDL",
+                    "muscle_group": "Hamstrings",
+                    "sets": 2,
+                    "reps": "6-8",
+                    "weight_kg": null,
+                    "notes": "Maintain a familiar hinge load with 2-3 reps in reserve. Controlled lowering and neutral trunk.",
+                    "form_video": null
+                },
+                {
+                    "name": "Landmine Shoulder Press",
+                    "muscle_group": "Shoulders",
+                    "sets": 2,
+                    "reps": "8-10 each side",
+                    "weight_kg": null,
+                    "notes": "Moderate, pain-free pressing; allow the shoulder blade to move upward. This replaces extra pike pressing today rather than adding to it.",
+                    "form_video": null
+                },
+                {
+                    "name": "Incline Dumbbell Curl / Hammer Curl",
+                    "muscle_group": "Biceps",
+                    "sets": 2,
+                    "reps": "8-12",
+                    "weight_kg": null,
+                    "notes": "Controlled direct biceps work. Choose the comfortable variation and keep the upper arm steady.",
+                    "form_video": null
+                },
+                {
+                    "name": "Rope Triceps Pressdown",
+                    "muscle_group": "Triceps",
+                    "sets": 2,
+                    "reps": "10-12",
+                    "weight_kg": null,
+                    "notes": "Controlled direct triceps work. Keep elbows comfortable; avoid failure before inversion practice.",
+                    "form_video": null
+                },
+                {
+                    "name": "Cable Pallof Press",
+                    "muscle_group": "Core",
+                    "sets": 2,
+                    "reps": "10-12 each side",
+                    "weight_kg": null,
+                    "notes": "Anti-rotation. Exhale, keep ribs over pelvis and resist turning.",
+                    "form_video": null
+                },
+                {
+                    "name": "Standing Calf Raise",
+                    "muscle_group": "Calves",
+                    "sets": 2,
+                    "reps": "10-15",
+                    "weight_kg": null,
+                    "notes": "Controlled full comfortable range with a brief pause at the top and bottom.",
+                    "form_video": null
+                }
+            ]
+        },
+        {
+            "id": 48,
+            "name": "Pincha Month - Full-Body Maintenance B",
+            "seed_version": 1,
+            "date": null,
+            "notes": "Repeat once EVERY week for all four weeks, alongside Maintenance A and the current week's Pincha drills. Replace a normal gym session and leave about 48 hours after A. Use familiar loads with 2-3 reps in reserve; rest 2-3 minutes on compounds and 60-90 seconds on accessories. Choose just two easy Pincha drills before lifting if desired. Count yoga training weekends as shoulder loading and reduce drills when fatigued. Week 4: reduce 3-set exercises to 2 sets. Keep normal comfortable running, walking or other aerobic work; this strength plan does not replace cardio.",
+            "exercises": [
+                {
+                    "name": "Lat Pulldown",
+                    "muscle_group": "Back",
+                    "sets": 3,
+                    "reps": "8-10",
+                    "weight_kg": null,
+                    "notes": "Comfortable grip. Let the arms reach overhead under control; do not pull behind the neck.",
+                    "form_video": null
+                },
+                {
+                    "name": "Seated Cable Row",
+                    "muscle_group": "Back",
+                    "sets": 2,
+                    "reps": "8-12",
+                    "weight_kg": null,
+                    "notes": "Maintain horizontal pulling strength with smooth reps and a quiet trunk.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dumbbell Chest Press",
+                    "muscle_group": "Chest",
+                    "sets": 3,
+                    "reps": "8-10",
+                    "weight_kg": null,
+                    "notes": "Second weekly chest exposure. Record load per dumbbell, leave 2-3 reps in reserve and reduce if shoulders are tired.",
+                    "form_video": null
+                },
+                {
+                    "name": "Leg Press",
+                    "muscle_group": "Legs",
+                    "sets": 3,
+                    "reps": "8-12",
+                    "weight_kg": null,
+                    "notes": "Familiar moderate load and comfortable depth. Avoid hard lockout or lifting the pelvis.",
+                    "form_video": null
+                },
+                {
+                    "name": "Single-Leg Romanian Deadlift",
+                    "muscle_group": "Hamstrings",
+                    "sets": 2,
+                    "reps": "8 each leg",
+                    "weight_kg": null,
+                    "notes": "Controlled hinge and hip stability. Light support for balance is fine.",
+                    "form_video": null
+                },
+                {
+                    "name": "Face Pull / Rear-Delt Fly",
+                    "muscle_group": "Shoulders",
+                    "sets": 2,
+                    "reps": "12-15",
+                    "weight_kg": null,
+                    "notes": "Light, controlled posterior shoulder work. Avoid shrugging or forcing range.",
+                    "form_video": null
+                },
+                {
+                    "name": "Incline Dumbbell Curl / Hammer Curl",
+                    "muscle_group": "Biceps",
+                    "sets": 2,
+                    "reps": "8-12",
+                    "weight_kg": null,
+                    "notes": "Second weekly direct biceps exposure. Leave 2-3 reps in reserve.",
+                    "form_video": null
+                },
+                {
+                    "name": "Rope Triceps Pressdown",
+                    "muscle_group": "Triceps",
+                    "sets": 2,
+                    "reps": "10-12",
+                    "weight_kg": null,
+                    "notes": "Second weekly direct triceps exposure without extra loaded overhead stretching.",
+                    "form_video": null
+                },
+                {
+                    "name": "Dead Bug",
+                    "muscle_group": "Core",
+                    "sets": 2,
+                    "reps": "8-12 each side",
+                    "weight_kg": 0,
+                    "notes": "Anti-extension. Exhale and keep the lower back controlled as opposite arm and leg extend.",
+                    "form_video": null
+                },
+                {
+                    "name": "Farmers Carry",
+                    "muscle_group": "Core",
+                    "sets": 2,
+                    "reps": "20-30 m",
+                    "weight_kg": null,
+                    "notes": "Maintain grip and whole-body bracing. Choose a load that allows upright, steady walking.",
+                    "form_video": null
+                },
+                {
+                    "name": "Bent-Knee Soleus Raise",
+                    "muscle_group": "Calves",
+                    "sets": 2,
+                    "reps": "12-20",
+                    "weight_kg": null,
+                    "notes": "Bent-knee calf work for lower-leg capacity. Use a slow, comfortable range.",
+                    "form_video": null
+                }
+            ]
         }
     ],
     "collections": [
@@ -3923,9 +4121,10 @@
         {
             "id": 108,
             "name": "Pincha Mayurasana - Month 1",
+            "seed_version": 1,
             "color": "#c084fc",
-            "description": "Four-week forearm balance block plus a 5-minute daily micro-practice. Focus: wrist tolerance, shoulder mobility, scapular control, strength and Pincha skill.",
-            "workoutIds": [42, 43, 44, 45, 46]
+            "description": "Every week: Full-Body Maintenance A + B, about 48 hours apart, plus the current week's Pincha drill session. Optional easy micro-practice replaces, not adds to, shoulder drills. Keep usual aerobic activity. Week 4: reduce strength volume. See maintenance workout notes for recovery guidance.",
+            "workoutIds": [42, 43, 44, 45, 46, 47, 48]
         }
     ]
 }

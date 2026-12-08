@@ -81,6 +81,40 @@ A clean, minimalist workout tracking application designed to help you monitor yo
 - Each entry shows the date and all sets performed
 - Use this to track your progress over time
 
+## Pincha month: keep the full-body base
+
+The **Pincha Mayurasana - Month 1** collection includes two full-body
+maintenance workouts, not just inversion drills. Repeat **Maintenance A and B
+every week**, alongside the current week's Pincha workout.
+
+| Day (example) | Session |
+| --- | --- |
+| Monday | Maintenance A: pull-ups, chest press, lunges, RDL, landmine press, curls, triceps, Pallof press and calves |
+| Thursday | Maintenance B: lat pulldown, row, chest press, leg press, single-leg RDL, rear delts, curls, triceps, dead bug, carries and soleus |
+| Saturday | Current week's Pincha drill workout, scaled to comfortable ability |
+
+These replace normal gym sessions for the month; do not add them on top of
+the existing strength rotation. Leave about 48 hours between strength
+sessions, use familiar loads with 2-3 reps in reserve, and keep normal
+comfortable aerobic activity. In week 4, reduce 3-set strength exercises to
+2 sets.
+
+For extra skill exposure, choose just two easy Pincha drills for 5-10 minutes
+before lifting. The micro-practice is an optional alternative, not extra
+shoulder volume to complete every day. Count yoga training weekends toward
+shoulder loading and reduce drills when fatigued. Stop painful movements;
+use a qualified teacher to check inversion setup and safe exits.
+
+New maintenance workouts and collection membership are added to existing
+installs once, without changing logged sessions or collection names/colors.
+Subsequent collection membership edits are respected.
+
+Run the programme and collection-upgrade checks with:
+
+```bash
+node --test scripts/pincha-program.test.mjs
+```
+
 ## Design Philosophy
 
 This application follows these core principles:
