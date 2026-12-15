@@ -443,6 +443,79 @@
     return `<section class="ins-card ins-empty"><h2>${title}</h2><p>${body}</p><div class="ins-empty-actions">${actions}</div></section>`;
   }
 
+  // ---------- highlights ----------
+
+  const REGION_LABELS = Object.fromEntries(WD.REGIONS.map((r) => [r.key, r.label]));
+  const REGION_WORK = { push: "pushing", pull: "pulling", legs: "leg", core: "core" };
+  const METRIC_PHRASE = { e1rm: ["Estimated 1RM", "kg"], maxReps: ["Best set", "reps"] };
+
+  // Turns the connector's findings into { tone, title, detail, href }.
+  function describeHighlight(item) {
+    if (item.kind === "quiet") {
+      return {
+        tone: "down",
+        title: `No ${REGION_WORK[item.region]} work for ${item.days} days`,
+        detail: `Last trained ${fmtDate(item.lastTs, { weekday: true })}. It made up ${Math.round(item.share * 100)}% of your sets in this period.`,
+      };
+    }
+    if (item.kind === "shift") {
+      const up = item.change > 0;
+      return {
+        tone: up ? "up" : "down",
+        title: `${REGION_LABELS[item.region]} work is ${up ? "up" : "down"} ${Math.abs(Math.round(item.change * 100))}%`,
+        detail: `${plural(item.sets, "set")}, against ${fmtInt(item.prevSets)} in the prior ${periodLabel()}.`,
+      };
+    }
+    if (item.kind === "improved") {
+      const [what, unit] = METRIC_PHRASE[item.metric];
+      return {
+        tone: "up",
+        title: `${item.name} is up ${Math.round(item.change * 100)}%`,
+        detail: `${what} went from ${fmtNum(item.from)} to ${fmtNum(item.to)} ${unit} over ${item.sessions} sessions.`,
+        href: exerciseHref(item.key),
+      };
+    }
+    if (item.kind === "plateau") {
+      const [what, unit] = METRIC_PHRASE[item.metric];
+      return {
+        tone: "flat",
+        title: `${item.name} has levelled off`,
+        detail: `No new best in the last ${item.since} sessions. ${what} peaked at ${fmtNum(item.best)} ${unit} on ${fmtDate(item.bestTs)}.`,
+        href: exerciseHref(item.key),
+      };
+    }
+    const names = item.exercises.slice(0, 3).map((exercise) => exercise.name);
+    const rest = item.count - names.length;
+    return {
+      tone: "flat",
+      title: item.count === 1 ? `${names[0]} dropped out` : `${item.count} exercises dropped out`,
+      detail: `Trained in the prior ${periodLabel()} but not since${item.count === 1 ? "" : `: ${names.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`}.`,
+      href: item.count === 1 ? exerciseHref(item.exercises[0].key) : null,
+    };
+  }
+
+  function highlightsCard(range) {
+    const items = WD.highlights(state.ds, range.start, range.end, range.prev).map(describeHighlight);
+    if (!items.length) return "";
+    const body = (item) =>
+      `<i class="ins-hl-mark" aria-hidden="true"></i><span class="ins-hl-text"><strong>${esc(item.title)}</strong><span>${esc(item.detail)}</span></span>`;
+    return `
+      <section class="ins-card">
+        <div class="ins-card-head">
+          <div><h2>What stands out</h2><p>Worked out from the last ${periodLabel()}${range.prev ? " and the period before it" : ""}</p></div>
+        </div>
+        <ul class="ins-highlights">
+          ${items
+            .map((item) =>
+              item.href
+                ? `<li class="ins-hl is-${item.tone}"><a href="${item.href}">${body(item)}</a></li>`
+                : `<li class="ins-hl is-${item.tone}"><div>${body(item)}</div></li>`,
+            )
+            .join("")}
+        </ul>
+      </section>`;
+  }
+
   // ---------- overview ----------
 
   function renderOverview(range) {
@@ -495,6 +568,7 @@
           )
           .join("")}
       </div>
+      ${highlightsCard(range)}
 
       <section class="ins-card">
         <div class="ins-card-head">
@@ -603,6 +677,7 @@
               ${Object.entries(SORTS).map(([id, [label]]) => option(id, label, state.sort)).join("")}
             </select>
           </div>
+          <p class="ins-count" id="insExCount" aria-live="polite"></p>
           <div class="ins-ex-list" id="insExList"></div>
         </section>
         <section class="ins-card ins-ex-detail" id="insExDetail"></section>
@@ -636,6 +711,10 @@
     const explicit = state.exercise && state.ds.exercises.has(state.exercise) ? state.exercise : null;
     const activeKey = explicit || (isWide() && visible[0] ? visible[0].key : null);
 
+    $("#insExCount").textContent =
+      visible.length === rows.length
+        ? `${plural(rows.length, "exercise")} trained in the last ${periodLabel()}`
+        : `${visible.length} of ${plural(rows.length, "exercise")}`;
     $("#insExList").innerHTML = visible.length
       ? visible
           .map((row) => {

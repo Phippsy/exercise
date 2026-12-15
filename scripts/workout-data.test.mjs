@@ -192,6 +192,44 @@ test("exercise views report progress and non-dominated rep maxes", () => {
   assert.equal(WD.exerciseDetail(ds, "missing", 0, Date.now()), null);
 });
 
+test("highlights pick out quiet groups, shifts, progress, plateaus and dropped exercises", () => {
+  const now = new Date("2026-03-25T12:00:00Z"); // a Wednesday
+  const day = (offset) => new Date(now.getTime() - offset * 86400000).toISOString();
+  const leg = { muscleGroup: "Quads" };
+  const push = { muscleGroup: "Chest" };
+  const sessions = [
+    // Prior 4 weeks: lots of pulling, plus an exercise that is later dropped.
+    ...[50, 47, 44, 41, 38, 35].map((d) => session(day(d), "Row", [[10, 40], [10, 40], [10, 40]])),
+    ...[49, 42, 36].map((d) => session(day(d), "Face Pull", [[15, 10], [15, 10]])),
+    // This period: Row peaks early then stalls; Bench climbs; legs stop after week one.
+    session(day(22), "Row", [[10, 50]]),
+    ...[20, 16, 12, 8, 2].map((d) => session(day(d), "Row", [[10, 45]])),
+    ...[[23, 40], [19, 40], [15, 45], [9, 50], [3, 50]].map(([d, kg]) =>
+      session(day(d), "Bench", [[5, kg], [5, kg]], push)),
+    ...[23, 21].map((d) => session(day(d), "Squat", [[5, 60], [5, 60]], leg)),
+  ];
+  const ds = WD.build({ sessions });
+  const range = WD.rangeFor(4, now, ds.firstTs);
+  const items = WD.highlights(ds, range.start, range.end, range.prev);
+  assert.deepEqual(items.map((item) => item.kind), ["quiet", "shift", "improved", "plateau", "dropped"]);
+  const [quiet, shift, improved, plateau, dropped] = items;
+
+  assert.deepEqual([quiet.region, quiet.days], ["legs", 21]);
+  // Pull: 24 sets (18 Row + 6 Face Pull) in the prior window, 6 in this one.
+  assert.deepEqual([shift.region, shift.prevSets, shift.sets, shift.change], ["pull", 24, 6, -0.75]);
+  // Estimated 1RM, averaged over the first two and last two sessions.
+  assert.deepEqual([improved.key, improved.from, improved.to, improved.sessions], ["bench", 46.7, 58.3, 5]);
+  assert.deepEqual([plateau.key, plateau.since, plateau.sessions], ["row", 5, 12]);
+  assert.deepEqual([dropped.count, dropped.exercises[0].name], [1, "Face Pull"]);
+
+  // With no comparison window only the within-period findings remain.
+  assert.deepEqual(
+    WD.highlights(ds, range.start, range.end, null).map((item) => item.kind),
+    ["quiet", "improved", "plateau"],
+  );
+  assert.deepEqual(WD.highlights(WD.build({}), range.start, range.end, range.prev), []);
+});
+
 test("toCsv writes one row per set and neutralises spreadsheet formulas", () => {
   const ds = WD.build({
     sessions: [

@@ -77,6 +77,19 @@ body.light-mode {
   outline-offset: 2px;
 }
 
+/* Installed iOS app: the status bar is translucent, so cover it. Without
+   this the page scrolls up underneath the clock. */
+.ins-app::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  height: env(safe-area-inset-top);
+  background: var(--bg-page);
+}
+
 .ins-main {
   display: flex;
   flex-direction: column;
@@ -376,6 +389,66 @@ body.light-mode {
 .ins-empty-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+/* ---------- Highlights ---------- */
+
+.ins-highlights {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.ins-hl > * {
+  display: flex;
+  gap: 10px;
+  height: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+  color: inherit;
+  text-decoration: none;
+}
+
+.ins-hl > a:hover {
+  background: var(--state-hover);
+}
+
+.ins-hl-mark {
+  flex: none;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+
+.ins-hl.is-up .ins-hl-mark {
+  background: var(--ins-up);
+}
+
+.ins-hl.is-down .ins-hl-mark {
+  background: var(--ins-down);
+}
+
+.ins-hl-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ins-hl-text strong {
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+}
+
+.ins-hl-text span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.ins-hl > a .ins-hl-text strong::after {
+  content: " ›";
+  color: var(--ins-accent-text);
 }
 
 /* ---------- KPI tiles ---------- */
@@ -733,6 +806,13 @@ body.light-mode {
 .ins-filters select:focus {
   border-color: var(--state-focus);
   outline: none;
+}
+
+.ins-count {
+  padding: 0 8px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
 }
 
 .ins-ex-row {
@@ -1152,7 +1232,8 @@ body.light-mode {
     padding: 20px;
   }
 
-  .ins-grid-2 {
+  .ins-grid-2,
+  .ins-highlights {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

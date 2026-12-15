@@ -139,6 +139,10 @@ try {
   assert.ok((await page.locator("#insHeatmap .ins-heat").count()) > 100);
   assert.ok((await page.locator(".ins-bar-row").count()) >= 5, "muscle balance lists muscles");
   assert.ok((await page.locator(".ins-prs li").count()) > 0, "overload in the fixture produces PRs");
+  // Steady overload shows up as an improving lift, linked to its detail view.
+  const improved = page.locator(".ins-hl.is-up a").first();
+  assert.match(await improved.innerText(), / is up \d+%/);
+  assert.match(await improved.getAttribute("href"), /^#exercises\/.+/);
   await assertFits(page, "iPhone overview");
   await shot(page, "insights-iphone-overview.png");
 
@@ -170,9 +174,11 @@ try {
   await rows.first().waitFor();
   const allRows = await rows.count();
   assert.ok(allRows >= 12);
+  assert.equal(await page.locator("#insExCount").innerText(), `${allRows} exercises trained in the last 12 wk`);
   assert.equal(await page.locator("#insExDetail").isVisible(), false);
   await page.locator("#insSearch").fill("curl");
   assert.ok((await rows.count()) < allRows && (await rows.count()) > 0);
+  assert.equal(await page.locator("#insExCount").innerText(), `${await rows.count()} of ${allRows} exercises`);
   assert.equal(await page.evaluate(() => document.activeElement.id), "insSearch", "typing keeps focus");
   await page.locator("#insSearch").fill("");
   await page.locator("#insMuscle").selectOption("Back");
@@ -315,6 +321,50 @@ try {
   // ---- The tracker links here ----
   const tracker = await open({ ...devices["iPhone 14 Pro"], viewport: { width: 393, height: 852 } }, trackerStorage(), "/index.html");
   page = tracker.page;
+  await page.locator(".workout-card").first().waitFor();
+
+  // Bottom bar on the home screen: the way in for the installed iOS app.
+  const navFits = (width) => page.evaluate((width) => {
+    const items = [...document.querySelectorAll(".mobile-bottom-nav > *")].map((el) => el.getBoundingClientRect());
+    return {
+      count: items.length,
+      onScreen: items.every((r) => r.left >= 0 && r.right <= width && r.bottom <= innerHeight),
+      tappable: items.every((r) => r.width >= 44 && r.height >= 44),
+      separate: items.every((r, i) => i === 0 || r.left >= items[i - 1].right - 0.5),
+      labelsFit: [...document.querySelectorAll(".mobile-nav-label")].every((el) => el.scrollWidth <= el.parentElement.clientWidth),
+    };
+  }, width);
+  const fits = { count: 6, onScreen: true, tappable: true, separate: true, labelsFit: true };
+  assert.deepEqual(await navFits(393), fits);
+  await page.screenshot({ path: new URL("insights-link-iphone-home.png", screenshots).pathname });
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert.deepEqual(await navFits(320), fits, "bottom bar at 320px");
+  await page.setViewportSize({ width: 393, height: 852 });
+  // iOS keeps a link inside the installed app only if it is within the manifest scope.
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.webmanifest", import.meta.url), "utf8"));
+  const scope = new URL(manifest.scope, new URL("/manifest.webmanifest", baseURL)).href;
+  const navLink = page.locator("#mobileInsightsLink");
+  assert.ok((await navLink.evaluate((a) => a.href)).startsWith(scope), "insights.html is inside the app scope");
+  assert.equal(await navLink.getAttribute("target"), null, "opens in the same window");
+  await navLink.tap();
+  await page.waitForURL(/insights\.html$/);
+  await page.locator("#insLoadChart svg").waitFor();
+  await page.locator(".ins-back").tap();
+  await page.waitForURL(/index\.html/);
+
+  // An exercise's own screen links straight to its progress page.
+  await page.locator(".workout-card", { hasText: seed.workouts.find((w) => w.id === 1).name }).first().tap();
+  await page.locator("#exerciseListView:not(.hidden)").waitFor();
+  const exerciseName = (await page.locator("#exerciseList .exercise-item-name").first().innerText()).trim();
+  await page.locator("#exerciseList .exercise-item").first().tap();
+  await page.locator("#exerciseDetailView:not(.hidden)").waitFor();
+  assert.equal(await page.locator("#exerciseChart .mini-bar").count(), 10, "last ten sessions charted");
+  await page.locator("#exerciseInsightsLink").tap();
+  await page.waitForURL(/insights\.html#exercises\/.+/);
+  await page.locator("#insExChart svg").waitFor();
+  assert.equal((await page.locator(".ins-detail-head h2").innerText()).trim(), exerciseName);
+  await page.goto(baseURL + "/index.html");
+  await page.locator(".workout-card").first().waitFor();
   await page.locator("#mobileHistoryBtn").tap();
   await page.locator("#workoutHistoryView:not(.hidden)").waitFor();
   const link = page.locator("#workoutHistoryView .insights-link");
@@ -331,7 +381,8 @@ try {
 
   assert.deepEqual(errors, [], "No browser runtime errors");
   console.log(`${browserName}: insights checks passed: KPIs vs fixture, periods, charts, tooltips, exercise drill-down,`);
-  console.log("log, CSV, Drive and file sources, empty states, tracker link, 320/375/393/1280px, light and dark.");
+  console.log("log, CSV, Drive and file sources, empty states, tracker links (bottom bar, history, exercise),");
+  console.log("320/375/393/1280px, light and dark.");
 } finally {
   await browser.close();
 }

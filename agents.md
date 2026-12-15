@@ -24,6 +24,8 @@ asserts:
 - set row is a single horizontal line (height < 120px)
 - label / reps / weight / remove sit left-to-right in that order
 - each input is > 40px wide and visible
+- a weight of `102.5` and reps of `100` are shown in full (not cut off)
+- no button or input in the row overlaps another
 
 A screenshot is written to `.screenshots/iphone-pull-ups.png` — view it
 before shipping. The test takes ~3 seconds.
@@ -102,7 +104,14 @@ Examples:
 
 ### Current Version
 
-**Current Version: 1.30.0** (as of 2026-12-15)
+**Current Version: 1.31.0** (as of 2026-12-15)
+
+- 1.31.0: Insights reachable from the home screen, plus a visual pass over the whole app.
+  Insights: added to the mobile bottom bar (six equal slots; 60px each on a 393px iPhone, 48px at 320px). In 1.30.0 the only way in on a phone was a card inside Workout History. The exercise screen's Exercise Insights card also gets a "Full progress" link that opens that exercise on the insights page. `insights.html` is inside the manifest `scope`, so the installed iOS app opens it in-app; the page now covers the translucent status bar so content no longer scrolls up under the clock.
+  New "What stands out" card on the insights overview, from `WorkoutData.highlights()`: a movement group not trained for 2+ weeks, a 30%+ shift in a group's sets against the prior period, the most improved exercise, a regularly trained exercise with no new best in 4+ sessions, and exercises that dropped out. The Exercises tab shows how many exercises match.
+  Set rows on mobile (fix): weights of four or more characters ("72.5", "102.5") were cut off in the 42px input, and the fill-down arrow overlapped the next button (by up to 5px at 393px wide and 14px at 375px). The arrow now sits at the end of the REPS / WEIGHT label line, the weight column is wider than the reps column (6:5), and below 375px the "SET n" label moves onto its own line. Measured in Chromium and WebKit at 393/375/320px, single and paired forms: no clipping, no overlap. The iPhone smoke test now asserts both.
+  Exercise Insights card: replaced "Typical volume" (always blank for bodyweight moves) with the best set, and the unlabelled volume bars (invisible for bodyweight moves) with the best set of each of the last ten sessions, with values and dates.
+  Home and workout charts: 14-day bars now have weekday letters and a baseline. Coach tab: "Sets by exercise" is a ranked list with names and counts instead of unreadable bars. Long workout notes collapse to three lines on phones with Show more. Bodyweight sets read "19 reps" rather than "19 reps × 0 kg", and bodyweight sessions show reps rather than "0.0 kg-reps". Exercise list shows "Last: Sat 5 Dec" instead of a full timestamp. Fixed the Sheets auto-sync checkbox (stacked and centred), the paired view's full-width muscle badge and missing space above Add Set, unstyled `.form-hint` text, and the Collections section touching its card edge.
 
 - 1.30.0: Training insights page + data connector.
   New `workout-data.js` is the single place that knows how workout data is stored. It reads from this device's localStorage, the Google Drive sync file (read-only) or a backup/export file, and normalises everything into analysis-ready tables: one record per exercise session with derived stats (volume, top set, estimated 1RM), one per workout day, an exercise index, and a flat one-row-per-set CSV export. It has no DOM access, so it also runs under Node for tests. PRs are recomputed from history because the stored `pr` flags are missing on paired (superset) saves and imported sessions.

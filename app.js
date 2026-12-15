@@ -682,6 +682,11 @@ class WorkoutTracker {
       });
     }
 
+    const notesToggle = document.getElementById("workoutNotesToggle");
+    if (notesToggle) {
+      notesToggle.addEventListener("click", () => this.toggleWorkoutNotes());
+    }
+
     // Pair mode
     document.getElementById("pairModeToggle").addEventListener("click", () => {
       this.togglePairMode();
@@ -1529,6 +1534,7 @@ class WorkoutTracker {
     views.forEach((view) => view.classList.add("hidden"));
     document.getElementById(viewId).classList.remove("hidden");
     if (viewId === "workoutListView") this.renderWeeklyProgramme();
+    if (viewId === "exerciseListView") this.updateWorkoutNotesToggle();
     this.updateBottomBackBar(viewId);
     this.updateHeaderContextTitle();
     this.autoResizeExerciseTitles();
@@ -2598,15 +2604,7 @@ class WorkoutTracker {
     workoutNameElement.textContent = workout.name;
     workoutNameElement.dataset.workoutId = workout.id;
 
-    // Display workout notes if they exist
-    const notesDisplay = document.getElementById("workoutNotesDisplay");
-    const notesContent = document.getElementById("workoutNotesContent");
-    if (workout.notes) {
-      notesContent.textContent = workout.notes;
-      notesDisplay.style.display = "block";
-    } else {
-      notesDisplay.style.display = "none";
-    }
+    this.renderWorkoutNotes(workout);
 
     this.renderWorkoutInsights(workout);
     this.renderActivityOverview();
@@ -2617,6 +2615,50 @@ class WorkoutTracker {
 
     // Smart scroll: Find first incomplete exercise or scroll to top
     this.scrollToNextExercise(workout);
+  }
+
+  renderWorkoutNotes(workout) {
+    const display = document.getElementById("workoutNotesDisplay");
+    const content = document.getElementById("workoutNotesContent");
+    const toggle = document.getElementById("workoutNotesToggle");
+    if (!display || !content) return;
+
+    if (!workout.notes) {
+      display.style.display = "none";
+      return;
+    }
+    content.textContent = workout.notes;
+    display.style.display = "block";
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.textContent = "Show more";
+    }
+    this.updateWorkoutNotesToggle();
+  }
+
+  // Long notes are clamped on phones (see .workout-notes.is-collapsed) so the
+  // exercise list stays on the first screen. Needs the view to be visible.
+  updateWorkoutNotesToggle() {
+    const display = document.getElementById("workoutNotesDisplay");
+    const content = document.getElementById("workoutNotesContent");
+    const toggle = document.getElementById("workoutNotesToggle");
+    if (!display || !content || !toggle) return;
+    if (display.style.display === "none") return;
+    if (toggle.getAttribute("aria-expanded") === "true") return;
+
+    display.classList.add("is-collapsed");
+    const clipped = content.scrollHeight > content.clientHeight + 1;
+    toggle.classList.toggle("hidden", !clipped);
+    if (!clipped) display.classList.remove("is-collapsed");
+  }
+
+  toggleWorkoutNotes() {
+    const display = document.getElementById("workoutNotesDisplay");
+    const toggle = document.getElementById("workoutNotesToggle");
+    const expanded = toggle.getAttribute("aria-expanded") !== "true";
+    display.classList.toggle("is-collapsed", !expanded);
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? "Show less" : "Show more";
   }
 
   getActiveSessionExercises() {
@@ -2803,9 +2845,10 @@ class WorkoutTracker {
     const lastSession = this.getLastSession(exercise.name);
     if (lastSession) {
       const date = new Date(lastSession.date);
-      meta.textContent = `Last: ${this.formatDate(date)} • ${
-        lastSession.sets.length
-      } sets`;
+      const setCount = lastSession.sets.length;
+      meta.textContent = `Last: ${this.formatDayDate(date)} • ${setCount} set${
+        setCount === 1 ? "" : "s"
+      }`;
     }
 
     details.appendChild(name);
@@ -3268,7 +3311,7 @@ class WorkoutTracker {
 
       const values = document.createElement("span");
       values.className = "previous-set-values";
-      values.textContent = `${set.reps} reps × ${set.weight_kg} kg`;
+      values.textContent = this.formatSet(set);
 
       setDiv.appendChild(label);
       setDiv.appendChild(values);
@@ -3645,7 +3688,7 @@ class WorkoutTracker {
 
       const values = document.createElement("span");
       values.className = "previous-set-values";
-      values.textContent = `${set.reps} reps × ${set.weight_kg} kg`;
+      values.textContent = this.formatSet(set);
 
       setDiv.appendChild(label);
       setDiv.appendChild(values);
@@ -3977,6 +4020,20 @@ class WorkoutTracker {
     this.showSuccessMessage("Session saved");
   }
 
+  // "10 reps × 25 kg", or just "10 reps" for a bodyweight set.
+  formatSet(set) {
+    return set.weight_kg > 0
+      ? `${set.reps} reps × ${set.weight_kg} kg`
+      : `${set.reps} reps`;
+  }
+
+  // Weighted work reads as volume; bodyweight work (zero volume) as reps.
+  formatLoad(volume, reps) {
+    return volume > 0
+      ? `${volume.toFixed(1)} kg-reps`
+      : `${reps || 0} reps`;
+  }
+
   calculateVolume(sets) {
     return sets.reduce(
       (sum, set) => sum + (set.reps || 0) * (set.weight_kg || 0),
@@ -4032,7 +4089,10 @@ class WorkoutTracker {
         <p class="session-summary-title">Session saved</p>
         <p class="session-summary-meta">${
           session.sets.length
-        } sets · ${volume.toFixed(1)} kg-reps total</p>
+        } sets · ${this.formatLoad(
+          volume,
+          session.sets.reduce((sum, set) => sum + (set.reps || 0), 0),
+        )} total</p>
       </div>
       <div>
         ${prBadges
@@ -4089,7 +4149,7 @@ class WorkoutTracker {
 
         const values = document.createElement("span");
         values.className = "history-set-values";
-        values.textContent = `${set.reps} reps × ${set.weight_kg} kg`;
+        values.textContent = this.formatSet(set);
 
         setDiv.appendChild(label);
         setDiv.appendChild(values);
@@ -4279,7 +4339,7 @@ class WorkoutTracker {
       stats.className = "history-list-stats";
       stats.innerHTML = `
         <span>${entry.totalSets || 0} sets</span>
-        <span>${(entry.totalVolume || 0).toFixed(1)} kg-reps</span>
+        <span>${this.formatLoad(entry.totalVolume, entry.totalReps)}</span>
       `;
 
       item.appendChild(title);
@@ -4335,7 +4395,7 @@ class WorkoutTracker {
       chips.innerHTML = "";
       [
         `${entry.totalSets || 0} sets`,
-        `${(entry.totalVolume || 0).toFixed(1)} kg-reps`,
+        this.formatLoad(entry.totalVolume, entry.totalReps),
         `${exercises.length} exercise${exercises.length === 1 ? "" : "s"}`,
       ].forEach((text) => {
         const pill = document.createElement("span");
@@ -4445,7 +4505,11 @@ class WorkoutTracker {
             </div>
             <p class="history-exercise-meta">${exercise.sets || 0} sets · ${
               exercise.reps || 0
-            } reps · ${(exercise.volume || 0).toFixed(1)} kg-reps</p>
+            } reps${
+              exercise.volume > 0
+                ? ` · ${exercise.volume.toFixed(1)} kg-reps`
+                : ""
+            }</p>
           `;
 
           exerciseGrid.appendChild(card);
@@ -4832,6 +4896,7 @@ class WorkoutTracker {
       "activityChart",
       dailyCounts.map((day) => ({
         label: day.label,
+        tick: day.tick,
         value: day.value,
       })),
     );
@@ -4875,8 +4940,8 @@ class WorkoutTracker {
         : "No sets logged in the last 28 days";
     }
 
-    this.renderMiniBarChart("coachSetsChart7", entries7);
-    this.renderMiniBarChart("coachSetsChart28", entries28);
+    this.renderRankedBars("coachSetsChart7", entries7);
+    this.renderRankedBars("coachSetsChart28", entries28);
   }
 
   renderWorkoutOverview() {
@@ -4900,6 +4965,7 @@ class WorkoutTracker {
       "workoutChart",
       dailyCounts.map((day) => ({
         label: day.label,
+        tick: day.tick,
         value: day.value,
         date: day.date,
       })),
@@ -4948,6 +5014,7 @@ class WorkoutTracker {
       "currentWorkoutChart",
       dailyCounts.map((day) => ({
         label: day.label,
+        tick: day.tick,
         value: day.value,
       })),
     );
@@ -4958,78 +5025,104 @@ class WorkoutTracker {
     const recencyEl = document.getElementById("exerciseRecency");
     const lastPerformedEl = document.getElementById("exerciseLastPerformed");
     const countEl = document.getElementById("exerciseSessionCount");
-    const averageEl = document.getElementById("exerciseAverage");
+    const bestEl = document.getElementById("exerciseAverage");
     const trendEl = document.getElementById("exerciseTrend");
+    const linkEl = document.getElementById("exerciseInsightsLink");
 
     if (!recencyEl) return;
+
+    if (linkEl) {
+      // Same key workout-data.js uses for an exercise.
+      linkEl.href = `insights.html#exercises/${encodeURIComponent(
+        exercise.name.trim().toLowerCase(),
+      )}`;
+      linkEl.classList.toggle("hidden", history.length === 0);
+    }
 
     if (history.length === 0) {
       recencyEl.textContent = "Not logged yet";
       lastPerformedEl.textContent = "—";
       countEl.textContent = "0 sessions";
-      averageEl.textContent = "—";
+      bestEl.textContent = "—";
       trendEl.textContent = "Log your first sets to see trends";
       this.renderMiniBarChart("exerciseChart", []);
       return;
     }
 
+    // Weighted lifts are judged on the heaviest set, bodyweight moves on the
+    // most reps in a set (volume is always zero for those).
+    const weighted = history.some((session) =>
+      session.sets.some((set) => (set.weight_kg || 0) > 0),
+    );
+    const rank = (set) =>
+      weighted ? [set.weight_kg || 0, set.reps || 0] : [set.reps || 0, 0];
+    const bestSet = (session) =>
+      session.sets.reduce((best, set) => {
+        const [a, b] = [rank(set), rank(best)];
+        return a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]) ? set : best;
+      });
+    const bestValue = (session) => rank(bestSet(session))[0];
+
     const last = history[0];
-    const totalSessions = history.length;
-    const volumes = history.map((session) =>
-      session.sets.reduce(
-        (sum, set) => sum + (set.weight_kg || 0) * (set.reps || 0),
-        0,
+    const lastDate = new Date(last.date);
+    const top = bestSet(
+      history.reduce((best, session) =>
+        bestValue(session) >= bestValue(best) ? session : best,
       ),
     );
 
-    const averageVolume =
-      volumes.length > 0
-        ? Math.round(
-            (volumes.reduce((a, b) => a + b, 0) / volumes.length) * 10,
-          ) / 10
-        : 0;
-
-    recencyEl.textContent = this.formatDate(new Date(last.date));
-    lastPerformedEl.textContent = this.formatDate(new Date(last.date));
-    countEl.textContent = `${totalSessions} session${
-      totalSessions === 1 ? "" : "s"
+    recencyEl.textContent = this.formatRelativeDay(last.date);
+    lastPerformedEl.textContent = this.formatDayDate(lastDate);
+    countEl.textContent = `${history.length} session${
+      history.length === 1 ? "" : "s"
     }`;
-    averageEl.textContent = averageVolume
-      ? `${averageVolume} kg-reps per session`
-      : "—";
+    bestEl.textContent = weighted
+      ? `${top.weight_kg} kg × ${top.reps}`
+      : `${top.reps} reps`;
 
-    const recentSessions = history.slice(0, 10).reverse();
-
+    const recent = history.slice(0, 10).reverse();
+    const dayMonth = (session) =>
+      new Date(session.date).toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+      });
     this.renderMiniBarChart(
       "exerciseChart",
-      recentSessions.map((session) => ({
-        label: this.formatShortDate(new Date(session.date)),
-        value: session.sets.reduce(
-          (sum, set) => sum + (set.weight_kg || 0) * (set.reps || 0),
-          0,
-        ),
+      recent.map((session, index) => ({
+        label: this.formatDayDate(new Date(session.date)),
+        tick:
+          index === 0 || index === recent.length - 1 ? dayMonth(session) : "",
+        value: bestValue(session),
       })),
+      null,
+      { showValues: true },
     );
-
-    const trendData = recentSessions.map((session) => ({
-      value: session.sets.reduce(
-        (sum, set) => sum + (set.weight_kg || 0) * (set.reps || 0),
-        0,
-      ),
-    }));
-    trendEl.textContent = this.describeTrend(
-      trendData.slice(-5),
-      trendData.slice(0, Math.max(0, trendData.length - 5)),
-    );
+    trendEl.textContent =
+      recent.length === 1
+        ? `Best set last session (${weighted ? "kg" : "reps"})`
+        : `Best set in each of the last ${recent.length} sessions (${
+            weighted ? "kg" : "reps"
+          })`;
   }
 
-  renderMiniBarChart(containerId, data, onBarClick = null) {
+  // Entries: { label, value, tick? }. `tick` is short text under the bar
+  // (pass "" to leave a gap); `showValues` prints each value above its bar.
+  renderMiniBarChart(
+    containerId,
+    data,
+    onBarClick = null,
+    { showValues = false } = {},
+  ) {
     const container = document.getElementById(containerId);
     if (!container) return;
 
     container.innerHTML = "";
+    const labelled =
+      showValues || (data || []).some((entry) => entry.tick !== undefined);
+    container.classList.toggle("mini-bar-chart-labelled", labelled);
 
     if (!data || data.length === 0) {
+      container.classList.remove("mini-bar-chart-labelled");
       const empty = document.createElement("p");
       empty.className = "chart-caption";
       empty.textContent = "No data yet";
@@ -5040,9 +5133,10 @@ class WorkoutTracker {
     const maxValue = Math.max(...data.map((d) => d.value), 1);
 
     data.forEach((entry) => {
+      const height = (entry.value / maxValue) * 100;
       const bar = document.createElement("div");
       bar.className = "mini-bar";
-      bar.style.height = `${(entry.value / maxValue) * 100}%`;
+      bar.style.height = `${height}%`;
       bar.setAttribute("data-label", entry.label);
       bar.title = `${entry.label}: ${entry.value}`;
 
@@ -5055,8 +5149,73 @@ class WorkoutTracker {
         });
       }
 
-      container.appendChild(bar);
+      if (!labelled) {
+        container.appendChild(bar);
+        return;
+      }
+
+      const column = document.createElement("div");
+      column.className = "mini-bar-col";
+      const track = document.createElement("div");
+      track.className = "mini-bar-track";
+      if (showValues && entry.value > 0) {
+        const value = document.createElement("span");
+        value.className = "mini-bar-value";
+        value.textContent = entry.value;
+        value.style.bottom = `${height}%`;
+        track.appendChild(value);
+      }
+      track.appendChild(bar);
+      const tick = document.createElement("span");
+      tick.className = "mini-bar-tick";
+      tick.textContent = entry.tick || "";
+      // Dates are wider than a bar; CSS lets those run inwards at the ends.
+      if (tick.textContent.length > 2) tick.classList.add("is-wide");
+      column.append(track, tick);
+      container.appendChild(column);
     });
+  }
+
+  // Horizontal bars for a ranked list, e.g. sets per exercise.
+  renderRankedBars(containerId, entries, limit = 8) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    container.innerHTML = "";
+
+    const caption = (text) => {
+      const p = document.createElement("p");
+      p.className = "chart-caption";
+      p.textContent = text;
+      container.appendChild(p);
+    };
+    if (!entries || entries.length === 0) {
+      caption("No data yet");
+      return;
+    }
+
+    const maxValue = Math.max(...entries.map((entry) => entry.value), 1);
+    entries.slice(0, limit).forEach((entry) => {
+      const row = document.createElement("div");
+      row.className = "ranked-bar-row";
+      const name = document.createElement("span");
+      name.className = "ranked-bar-name";
+      name.textContent = entry.label;
+      const value = document.createElement("span");
+      value.className = "ranked-bar-value";
+      value.textContent = entry.value;
+      const track = document.createElement("span");
+      track.className = "ranked-bar-track";
+      const fill = document.createElement("span");
+      fill.className = "ranked-bar-fill";
+      fill.style.width = `${(entry.value / maxValue) * 100}%`;
+      track.appendChild(fill);
+      row.append(name, value, track);
+      container.appendChild(row);
+    });
+    if (entries.length > limit) {
+      const rest = entries.length - limit;
+      caption(`and ${rest} more exercise${rest === 1 ? "" : "s"}`);
+    }
   }
 
   getDailyExerciseCounts(days = 14) {
@@ -5075,7 +5234,8 @@ class WorkoutTracker {
       date.setDate(today.getDate() - i);
       const key = date.toISOString().split("T")[0];
       results.push({
-        label: this.formatShortDate(date),
+        label: this.formatDayDate(date),
+        tick: date.toLocaleDateString(undefined, { weekday: "narrow" }),
         value: counts.get(key) || 0,
       });
     }
@@ -5133,7 +5293,8 @@ class WorkoutTracker {
       date.setDate(today.getDate() - i);
       const key = date.toISOString().split("T")[0];
       results.push({
-        label: this.formatShortDate(date),
+        label: this.formatDayDate(date),
+        tick: date.toLocaleDateString(undefined, { weekday: "narrow" }),
         value: counts.get(key) || 0,
         date: key,
       });
@@ -5162,7 +5323,8 @@ class WorkoutTracker {
       const key = date.toISOString().split("T")[0];
       const set = counts.get(key);
       results.push({
-        label: this.formatShortDate(date),
+        label: this.formatDayDate(date),
+        tick: date.toLocaleDateString(undefined, { weekday: "narrow" }),
         value: set ? set.size : 0,
         date: key,
       });
@@ -6527,15 +6689,7 @@ class WorkoutTracker {
         workoutNameElement.dataset.workoutId = updatedWorkout.id;
       }
 
-      const notesDisplay = document.getElementById("workoutNotesDisplay");
-      const notesContent = document.getElementById("workoutNotesContent");
-
-      if (updatedWorkout.notes) {
-        notesContent.textContent = updatedWorkout.notes;
-        notesDisplay.style.display = "block";
-      } else if (notesDisplay) {
-        notesDisplay.style.display = "none";
-      }
+      this.renderWorkoutNotes(updatedWorkout);
 
       if (
         this.currentExercise &&
@@ -8392,6 +8546,17 @@ class WorkoutTracker {
       minute: "2-digit",
     };
     return date.toLocaleDateString("en-US", options);
+  }
+
+  // "Sat 5 Dec" in the device's own date order; adds the year when it differs.
+  formatDayDate(date) {
+    return date.toLocaleDateString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year:
+        date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    });
   }
 
   formatShortDate(date) {

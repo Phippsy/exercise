@@ -323,6 +323,9 @@ input[type="checkbox"],
   display: inline-flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  line-height: normal;
+  text-decoration: none;
   gap: 6px;
   padding: 8px 10px;
   border: none;
@@ -732,6 +735,32 @@ input[type="checkbox"],
   font-size: 14px;
   line-height: 1.55;
   margin: 0;
+}
+
+.workout-notes-toggle {
+  margin-top: var(--spacing-xs);
+  min-height: 32px;
+  padding: 0;
+  background: none;
+  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.workout-notes-toggle:focus-visible {
+  outline: 2px solid var(--state-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+@media (max-width: 768px) {
+  .workout-notes.is-collapsed p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
 }
 
 /* ============================================
@@ -1149,20 +1178,144 @@ button {
   overflow: hidden;
 }
 
-.mini-bar::after {
-  content: attr(data-label);
-  position: absolute;
-  bottom: -1.75rem;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: var(--font-size-xs);
+/* Bars with a value above and a short label beneath each one. */
+.mini-bar-chart-labelled {
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 0;
+  padding-top: 18px;
+}
+
+.mini-bar-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mini-bar-track {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 72px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mini-bar-track .mini-bar {
+  min-width: 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+}
+
+.mini-bar-value,
+.mini-bar-tick {
   color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.mini-bar-value {
+  position: absolute;
+  left: 50%;
+  margin-bottom: 2px;
+  color: var(--text-secondary);
+  transform: translateX(-50%);
+}
+
+.mini-bar-tick {
+  display: flex;
+  justify-content: center;
+  min-height: 12px;
+}
+
+.mini-bar-col:first-child .mini-bar-tick.is-wide {
+  justify-content: flex-start;
+}
+
+.mini-bar-col:last-child .mini-bar-tick.is-wide {
+  justify-content: flex-end;
+}
+
+.ranked-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding-top: var(--spacing-sm);
+}
+
+.ranked-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px var(--spacing-sm);
+  font-size: 13px;
+}
+
+.ranked-bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranked-bar-value {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}
+
+.ranked-bar-track {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-surface-subtle);
+}
+
+.ranked-bar-fill {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-accent);
 }
 
 .chart-caption {
   margin-top: var(--spacing-sm);
   color: var(--text-muted);
   font-size: var(--font-size-sm);
+}
+
+.insight-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-xs) var(--spacing-md);
+  margin-top: var(--spacing-sm);
+}
+
+.insight-footer .chart-caption {
+  margin-top: 0;
+}
+
+.insight-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.insight-link:hover {
+  text-decoration: underline;
+}
+
+.insight-link:focus-visible {
+  outline: 2px solid var(--state-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .pill {
@@ -1812,9 +1965,14 @@ button {
   gap: var(--spacing-md);
 }
 
+.paired-exercise-column .sets-container + .btn-secondary {
+  margin-top: var(--spacing-md);
+}
+
 .paired-exercise-header {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--spacing-xs);
   padding-bottom: var(--spacing-md);
   border-bottom: 1px solid var(--border-subtle);
@@ -2151,23 +2309,39 @@ button {
   margin-bottom: var(--spacing-md);
 }
 
-.sync-toggle-row {
+/* `.form-group` (a column) is declared later, so this needs both classes. */
+.form-group.sync-toggle-row {
   flex-direction: row;
   align-items: center;
   gap: var(--spacing-sm);
+  min-height: 44px;
 }
 
 .sync-toggle-row .toggle-label {
   flex: 1;
   font-size: var(--font-size-sm);
   font-weight: 500;
+  cursor: pointer;
 }
 
-.sync-toggle-row input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+.form-group.sync-toggle-row input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
   accent-color: var(--color-primary);
   cursor: pointer;
+}
+
+.form-hint {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.form-group + .sync-actions {
+  margin-top: var(--spacing-md);
 }
 
 .sync-status {
@@ -3418,6 +3592,21 @@ button {
   padding: var(--spacing-md);
 }
 
+.management-section-collapsible > .section-subtext,
+.management-section-collapsible > .collection-create-form,
+.management-section-collapsible > .collections-manager {
+  margin-left: var(--spacing-md);
+  margin-right: var(--spacing-md);
+}
+
+.management-section-collapsible > .section-subtext {
+  margin-top: var(--spacing-md);
+}
+
+.management-section-collapsible > .collections-manager {
+  margin-bottom: var(--spacing-md);
+}
+
 /* Empty states */
 .management-empty {
   padding: var(--spacing-xl) var(--spacing-md);
@@ -4442,10 +4631,12 @@ input[type="number"]::-webkit-outer-spin-button {
     box-shadow: 0 -6px 28px rgba(20, 15, 40, 0.24);
   }
 
+  /* Six equal slots: 60px each on a 393px iPhone, 48px at 320px. */
   .mobile-nav-btn {
-    min-width: 54px;
+    flex: 1 1 0;
+    min-width: 0;
     min-height: 48px;
-    padding: 6px 8px;
+    padding: 6px 2px;
     border-radius: var(--radius-md);
     transition:
       background-color var(--duration-fast) var(--ease-standard),
@@ -4572,11 +4763,13 @@ input[type="number"]::-webkit-outer-spin-button {
   }
 
   /* Set rows - compact single-row layout on mobile.
-     Hide the fill-down buttons (available on desktop) to give the number
-     inputs real breathing room. Layout: label | reps | weight | remove. */
+     Layout: label | reps | weight | remove. Weight gets the wider column
+     because it holds values like "102.5"; reps rarely pass three digits.
+     Each stepper is [-] [input] [+]; the fill-down arrow sits in the
+     label line above so it takes no width from the input. */
   .set-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 5fr) minmax(0, 6fr) auto;
     grid-template-areas: "label reps weight remove";
     gap: 6px;
     padding: 10px;
@@ -4590,36 +4783,51 @@ input[type="number"]::-webkit-outer-spin-button {
     font-size: 11px;
     font-weight: var(--font-weight-semibold);
     white-space: nowrap;
-    align-self: center;
+    /* Full row height, text centred on the stepper line at the bottom. */
+    align-self: stretch;
+    display: flex;
+    align-items: flex-end;
+    line-height: 38px;
     padding-bottom: 0;
   }
 
   .set-row > .input-group:nth-child(2) {
     grid-area: reps;
+    position: relative;
   }
 
   .set-row > .input-group:nth-child(3) {
     grid-area: weight;
+    position: relative;
   }
 
   .set-row > .input-group:nth-child(4) {
     grid-area: remove;
-    align-self: center;
+    align-self: stretch;
+    justify-content: flex-end;
   }
 
   .set-row > .input-group:nth-child(4) > label {
     display: none;
   }
 
+  .set-row > .input-group > label {
+    display: flex;
+    align-items: center;
+    min-height: 26px;
+  }
+
   /* Keep fill-down visible on mobile so users can copy a value down to
-     every following set with one tap. Compact icon-only cell inside the
-     stepper cluster. */
+     every following set with one tap. Icon-only, at the end of the
+     label line. */
   .set-row .btn-fill-down {
-    width: 24px;
-    height: 38px;
-    min-width: 24px;
-    min-height: 38px;
-    flex-shrink: 0;
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 36px;
+    height: 26px;
+    min-width: 36px;
+    min-height: 26px;
     padding: 0;
     display: inline-flex;
     align-items: center;
@@ -4664,10 +4872,10 @@ input[type="number"]::-webkit-outer-spin-button {
 
   .input-with-controls input {
     font-size: 16px; /* Prevent zoom on iOS */
-    padding: 4px 4px;
+    padding: 4px 2px;
     min-height: 38px;
-    min-width: 44px;
-    flex: 1 1 44px;
+    min-width: 40px;
+    flex: 1 1 40px;
   }
 
   .btn-increment,
@@ -4689,6 +4897,29 @@ input[type="number"]::-webkit-outer-spin-button {
 
   .btn-fill-down {
     margin-left: 0;
+  }
+
+  /* Narrower than any current iPhone (iPhone SE 1st gen, Display Zoom,
+     small Androids): there is no room for the set label beside two
+     steppers, so it moves to its own line above them. */
+  @media (max-width: 374px) {
+    .set-row {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) auto;
+      grid-template-areas:
+        "label label label"
+        "reps weight remove";
+    }
+
+    .set-row > .set-label {
+      display: block;
+      line-height: 1.2;
+    }
+
+    .btn-increment,
+    .btn-decrement {
+      width: 26px;
+      min-width: 26px;
+    }
   }
 
   /* Form actions */

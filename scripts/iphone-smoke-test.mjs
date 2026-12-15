@@ -136,6 +136,32 @@ async function run() {
     );
   });
 
+  // A typical loaded weight must be readable in full, and no control may
+  // sit on top of another (overlapping buttons cause mis-taps).
+  await page.locator("#weight-1").fill("102.5");
+  await page.locator("#reps-1").fill("100");
+  const fit = await firstRow.evaluate((row) => {
+    const controls = [...row.querySelectorAll("button, input")]
+      .filter((el) => getComputedStyle(el).visibility !== "hidden")
+      .map((el) => ({ name: el.id || el.className, rect: el.getBoundingClientRect() }));
+    const overlapping = [];
+    controls.forEach((a, i) =>
+      controls.slice(i + 1).forEach((b) => {
+        const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+        const y = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+        if (x > 0.5 && y > 0.5) overlapping.push(`${a.name} / ${b.name}`);
+      }),
+    );
+    return {
+      overlapping,
+      clipped: [...row.querySelectorAll("input")]
+        .filter((input) => input.scrollWidth > input.clientWidth)
+        .map((input) => `${input.id}="${input.value}"`),
+    };
+  });
+  assert(fit.clipped.length === 0, `input values are cut off: ${fit.clipped.join(", ")}`);
+  assert(fit.overlapping.length === 0, `controls overlap: ${fit.overlapping.join(", ")}`);
+
   await browser.close();
 
   if (failures.length) {

@@ -9,7 +9,8 @@
  * raw -> dataset:   build()
  * dataset -> views: rangeFor(), summarize(), timeline(), muscles(),
  *                   exerciseStats(), exerciseDetail(), calendar(),
- *                   weekStreak(), workoutStats(), setRows(), toCsv()
+ *                   weekStreak(), workoutStats(), highlights(),
+ *                   setRows(), toCsv()
  */
 (function (root, factory) {
   const api = factory();
@@ -719,6 +720,154 @@
       .sort((a, b) => b.count - a.count || b.lastTs - a.lastTs);
   }
 
+  // ---------- highlights ----------
+
+  const DAY_MS = 86400000;
+  const MAIN_REGIONS = ["push", "pull", "legs", "core"];
+  const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
+
+  /**
+   * The few things most worth knowing about a period, as plain data for the
+   * page to word. `prev` is the comparison window from rangeFor(), or null.
+   * Kinds, in the order returned:
+   *   quiet     a movement group not trained for 2+ weeks while training went on
+   *   shift     a movement group's sets moved 30%+ against the prior period
+   *   improved  the exercise whose best set / estimated 1RM rose the most
+   *   plateau   a regularly trained exercise with no new best in 4+ sessions
+   *   dropped   exercises trained in the prior period and not at all in this one
+   */
+  function highlights(ds, start, end, prev) {
+    const startMs = +start;
+    const endMs = +end;
+    const records = loadRecords(ds, startMs, endMs);
+    if (!records.length) return [];
+    const items = [];
+
+    const setsByRegion = (list) => {
+      const totals = {};
+      list.forEach((record) => {
+        totals[record.region] = (totals[record.region] || 0) + record.setCount;
+      });
+      return totals;
+    };
+    const current = setsByRegion(records);
+    const totalSets = records.reduce((n, record) => n + record.setCount, 0);
+    const latestTs = Math.max(...records.map((record) => record.ts));
+    const dayGap = (later, earlier) =>
+      Math.round((startOfDay(later) - startOfDay(earlier)) / DAY_MS);
+
+    let quiet = null;
+    MAIN_REGIONS.forEach((region) => {
+      const share = (current[region] || 0) / totalSets;
+      if (share < 0.05) return;
+      const lastTs = Math.max(
+        ...records.filter((r) => r.region === region).map((r) => r.ts),
+      );
+      // Measured against the latest training day, so a holiday is not a gap.
+      if (dayGap(latestTs, lastTs) < 14) return;
+      const days = dayGap(endMs, lastTs);
+      if (!quiet || days > quiet.days) {
+        quiet = { kind: "quiet", region, days, lastTs, share };
+      }
+    });
+    if (quiet) items.push(quiet);
+
+    if (prev) {
+      const before = setsByRegion(loadRecords(ds, +prev.start, +prev.end));
+      let shift = null;
+      MAIN_REGIONS.forEach((region) => {
+        const prevSets = before[region] || 0;
+        if (prevSets < 12 || (quiet && quiet.region === region)) return;
+        const sets = current[region] || 0;
+        const change = (sets - prevSets) / prevSets;
+        if (Math.abs(change) < 0.3) return;
+        if (!shift || Math.abs(change) > Math.abs(shift.change)) {
+          shift = { kind: "shift", region, sets, prevSets, change };
+        }
+      });
+      if (shift) items.push(shift);
+    }
+
+    let improved = null;
+    let plateau = null;
+    ds.exercises.forEach((exercise) => {
+      const metric = primaryMetric(exercise);
+      const inRange = within(exercise.sessions, startMs, endMs).filter(
+        (session) => session[metric] > 0,
+      );
+      if (inRange.length < 4) return;
+
+      // Two-session averages at each end, so one off day is not a trend.
+      const from = mean(inRange.slice(0, 2).map((s) => s[metric]));
+      const to = mean(inRange.slice(-2).map((s) => s[metric]));
+      const change = (to - from) / from;
+      if (change >= 0.05 && (!improved || change > improved.change)) {
+        improved = {
+          kind: "improved",
+          key: exercise.key,
+          name: exercise.name,
+          metric,
+          from: round1(from),
+          to: round1(to),
+          change,
+          sessions: inRange.length,
+        };
+      }
+
+      const all = exercise.sessions;
+      const last = all[all.length - 1];
+      if (all.length < 6 || last.ts < endMs - 21 * DAY_MS) return;
+      let best = all[0];
+      let bestIndex = 0;
+      all.forEach((session, index) => {
+        if (session[metric] > best[metric]) {
+          best = session;
+          bestIndex = index;
+        }
+      });
+      const since = all.length - 1 - bestIndex;
+      if (
+        since >= 4 &&
+        (!plateau ||
+          since > plateau.since ||
+          (since === plateau.since && all.length > plateau.sessions))
+      ) {
+        plateau = {
+          kind: "plateau",
+          key: exercise.key,
+          name: exercise.name,
+          metric,
+          since,
+          best: best[metric],
+          bestTs: best.ts,
+          sessions: all.length,
+        };
+      }
+    });
+    if (improved) items.push(improved);
+    if (plateau && !(improved && improved.key === plateau.key)) {
+      items.push(plateau);
+    }
+
+    if (prev) {
+      const dropped = [];
+      ds.exercises.forEach((exercise) => {
+        const before = within(exercise.sessions, +prev.start, +prev.end).length;
+        if (before >= 3 && !within(exercise.sessions, startMs, endMs).length) {
+          dropped.push({ key: exercise.key, name: exercise.name, sessions: before });
+        }
+      });
+      if (dropped.length) {
+        dropped.sort(
+          (a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name),
+        );
+        items.push({ kind: "dropped", count: dropped.length, exercises: dropped });
+      }
+    }
+
+    return items;
+  }
+
   // ---------- flat export ----------
 
   // One row per logged set: the shape spreadsheets and notebooks want.
@@ -791,6 +940,7 @@
     calendar,
     weekStreak,
     workoutStats,
+    highlights,
     setRows,
     toCsv,
   };

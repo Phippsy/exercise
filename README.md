@@ -157,13 +157,15 @@ viewports. WebKit requires `npx playwright install webkit` once.
 ## Training insights
 
 `insights.html` is a separate page for digging into everything you have
-logged. Open it from **Insights** in the desktop header, or from the card at
-the top of **Workout History** on a phone.
+logged. Open it from **Insights** in the bottom bar on a phone (or the header
+on desktop). **Full progress** on any exercise's screen jumps straight to that
+exercise. In the installed iOS app the page opens inside the app.
 
 - **Overview**: workouts, training days, sets, volume and personal bests for
-  the chosen period, each compared with the period before; weekly training
-  load stacked by movement group (push / pull / legs / core); sets per muscle
-  with a weekly average; and a calendar of training days.
+  the chosen period, each compared with the period before; **What stands
+  out** (see below); weekly training load stacked by movement group (push /
+  pull / legs / core); sets per muscle with a weekly average; and a calendar
+  of training days.
 - **Exercises**: every exercise with its trend. Open one for a progress chart
   (estimated 1RM, top set, volume or reps), the heaviest weight lifted at each
   rep count, and every session.
@@ -172,6 +174,16 @@ the top of **Workout History** on a phone.
 
 Use the period buttons (4 wk to All) to change the window. Weeks run Monday
 to Sunday in local time, matching the weekly programme dashboard.
+
+**What stands out** lists up to five findings for the chosen period:
+
+| Finding | Rule |
+| --- | --- |
+| No pushing / pulling / leg / core work for N days | The group is at least 5% of the period's sets, and its last session is 14+ days before your latest training day |
+| A group is up or down N% | Its sets changed by 30% or more against the prior period (needs 12+ sets there) |
+| An exercise is up N% | Best set (bodyweight) or estimated 1RM (weighted), averaged over the first two and last two sessions, rose 5% or more across 4+ sessions |
+| An exercise has levelled off | 6+ sessions in total, trained in the last 3 weeks, and no new best in the last 4+ sessions |
+| Exercises dropped out | Trained 3+ times in the prior period and not at all in this one |
 
 ### Where the data comes from
 
@@ -203,6 +215,7 @@ WD.summarize(ds, range.start, range.end);     // workouts, sets, volume, PRs
 WD.timeline(ds, range.start, range.end);      // per-week load by movement group
 WD.muscles(ds, range.start, range.end);       // sets per muscle
 WD.exerciseStats(ds, range.start, range.end); // per-exercise trend
+WD.highlights(ds, range.start, range.end, range.prev); // what stands out
 WD.toCsv(ds);                                 // one row per set
 ```
 
