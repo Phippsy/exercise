@@ -154,6 +154,77 @@ The weekly browser checks cover quick starts, save/finish behaviour, goal
 editing, persistence, past weeks, light/dark themes and 320/375/393/1280px
 viewports. WebKit requires `npx playwright install webkit` once.
 
+## Training insights
+
+`insights.html` is a separate page for digging into everything you have
+logged. Open it from **Insights** in the desktop header, or from the card at
+the top of **Workout History** on a phone.
+
+- **Overview**: workouts, training days, sets, volume and personal bests for
+  the chosen period, each compared with the period before; weekly training
+  load stacked by movement group (push / pull / legs / core); sets per muscle
+  with a weekly average; and a calendar of training days.
+- **Exercises**: every exercise with its trend. Open one for a progress chart
+  (estimated 1RM, top set, volume or reps), the heaviest weight lifted at each
+  rep count, and every session.
+- **Log**: how often each workout was done and its typical size, then every
+  session by week with its sets.
+
+Use the period buttons (4 wk to All) to change the window. Weeks run Monday
+to Sunday in local time, matching the weekly programme dashboard.
+
+### Where the data comes from
+
+The **Data** menu chooses the source. Nothing on this page writes to your
+workout data.
+
+| Source | What it reads |
+| --- | --- |
+| This device | What the tracker has saved in this browser (the default) |
+| Google Drive | The `workout-tracker-data.json` file the tracker syncs, read-only. Needs Drive sync set up under Manage > Sync |
+| Backup file | A full backup, a single workout-session export, or a downloaded copy of the Drive sync file |
+
+**Download CSV** exports one row per logged set (date, workout, exercise,
+muscle group, reps, weight, volume, estimated 1RM) for a spreadsheet or
+notebook.
+
+### Using the data yourself
+
+`workout-data.js` is the connector the page is built on, and can be reused
+for other views. It has no DOM dependency, so it works in a browser
+(`window.WorkoutData`) and in Node:
+
+```javascript
+const WD = require("./workout-data.js");
+const ds = WD.build(WD.parsePayload(JSON.parse(backupFileText)));
+
+const range = WD.rangeFor(12, new Date(), ds.firstTs); // last 12 weeks
+WD.summarize(ds, range.start, range.end);     // workouts, sets, volume, PRs
+WD.timeline(ds, range.start, range.end);      // per-week load by movement group
+WD.muscles(ds, range.start, range.end);       // sets per muscle
+WD.exerciseStats(ds, range.start, range.end); // per-exercise trend
+WD.toCsv(ds);                                 // one row per set
+```
+
+How figures are derived:
+
+- **Volume** is weight × reps. Bodyweight sets logged with no weight add
+  sets and reps, but no volume.
+- **Estimated 1RM** uses the Epley formula on the best set of a session, for
+  sets of 20 reps or fewer. Treat it as a trend line rather than a tested max.
+- **Personal bests** are recalculated from the full history: the heaviest set
+  on weighted lifts, or the most reps in a set on bodyweight moves. The first
+  session of an exercise is the baseline, not a best.
+- **Muscle groups** use the first muscle listed ("Quads/Glutes" counts as
+  Quads), which is then mapped to a movement group.
+- A workout counts once per day. Sets saved without tapping Finish Workout
+  still count as training.
+
+```bash
+node --test scripts/workout-data.test.mjs   # connector
+node scripts/insights-smoke-test.mjs        # page, needs the local server
+```
+
 ## Design Philosophy
 
 This application follows these core principles:
@@ -209,7 +280,12 @@ The application uses a cohesive design system inspired by modern UI principles:
 
 ### Data Storage
 
-Sessions are stored in browser localStorage as JSON:
+All data lives in browser localStorage (`workoutSessions`, `workoutHistory`,
+`workouts`, `workoutCollections`, `exerciseLibrary`) and, when Drive sync is
+on, in a single `workout-tracker-data.json` in your Google Drive.
+`workout-data.js` reads either one (see Training insights).
+
+Sessions are stored as JSON, one record per exercise logged:
 
 ```javascript
 {

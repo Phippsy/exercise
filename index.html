@@ -19,7 +19,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="apple-touch-icon" href="favicon.svg" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=1.29.0" />
+    <link rel="stylesheet" href="styles.css?v=1.30.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -123,6 +123,25 @@
               </svg>
               <span class="header-action-label">History</span>
             </button>
+            <a
+              id="insightsLink"
+              class="btn-secondary btn-icon header-action-btn"
+              href="insights.html"
+              aria-label="Open training insights">
+              <svg
+                class="icon icon-sm"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M4 20V10m6 10V4m6 16v-7m5 7H3" />
+              </svg>
+              <span class="header-action-label">Insights</span>
+            </a>
             <button
               id="exportDataBtn"
               class="btn-secondary btn-icon header-action-btn"
@@ -921,6 +940,25 @@
               </p>
             </div>
           </div>
+
+          <a class="insights-link" href="insights.html">
+            <span class="insights-link-text">
+              <strong>Training insights</strong>
+              <span>Trends, muscle balance and progress for every exercise</span>
+            </span>
+            <svg
+              class="icon icon-md"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M9 5l7 7-7 7" />
+            </svg>
+          </a>
 
           <div class="history-layout">
             <div class="card history-list-card">
@@ -2123,6 +2161,6 @@
       </div>
     </div>
 
-    <script src="app.js?v=1.29.0"></script>
+    <script src="app.js?v=1.30.0"></script>
   </body>
 </html>

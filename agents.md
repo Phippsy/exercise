@@ -35,6 +35,21 @@ npm install --no-save playwright@1.59.1
 npx playwright install chromium
 ```
 
+### Insights page
+
+`insights.html` (training insights) has its own checks. Run both after any
+change to `insights.*` or `workout-data.js`:
+
+```bash
+node --test scripts/workout-data.test.mjs    # data connector, no browser
+node scripts/insights-smoke-test.mjs         # needs the local server; BROWSER=webkit for Safari's engine
+```
+
+The smoke test seeds 40 weeks of training, compares the on-screen figures
+with numbers counted straight from that fixture, and fails on any horizontal
+overflow at 320/375/393/1280px. Screenshots land in
+`.screenshots/<browser>/insights-*.png` — view them before shipping.
+
 ## Cache Busting for JavaScript and CSS
 
 ### Why This Matters
@@ -80,11 +95,19 @@ Examples:
    - `<link rel="stylesheet" href="styles.css?v=X.X.X" />`
    - `<script src="app.js?v=X.X.X"></script>`
 4. Increment the version appropriately
-5. Commit and deploy
+5. `insights.html` loads `styles.css`, `insights.css`, `workout-data.js` and
+   `insights.js` with the same `?v=` parameter. Set all four to the new
+   version whenever any of those files (or `styles.css`) changes
+6. Commit and deploy
 
 ### Current Version
 
-**Current Version: 1.27.0** (as of 2026-10-06)
+**Current Version: 1.30.0** (as of 2026-12-15)
+
+- 1.30.0: Training insights page + data connector.
+  New `workout-data.js` is the single place that knows how workout data is stored. It reads from this device's localStorage, the Google Drive sync file (read-only) or a backup/export file, and normalises everything into analysis-ready tables: one record per exercise session with derived stats (volume, top set, estimated 1RM), one per workout day, an exercise index, and a flat one-row-per-set CSV export. It has no DOM access, so it also runs under Node for tests. PRs are recomputed from history because the stored `pr` flags are missing on paired (superset) saves and imported sessions.
+  New `insights.html` (`insights.js` / `insights.css`) builds on that: period filter (4 wk to all time) with like-for-like comparison against the previous period, weekly training load stacked by movement group (push / pull / legs / core), muscle balance, personal bests, a consistency calendar, per-exercise progress charts (estimated 1RM, top set, volume, reps) with rep maxes and a full session log, and a per-workout log. Charts are hand-rolled SVG, so there is no new dependency. The page never writes workout data.
+  Tracker changes are limited to two links into the page: an Insights item in the desktop header and a card at the top of Workout History (the only way to reach it inside the installed iOS app, which has no address bar).
 
 - 1.27.0: Replaced Running A/B/C with the updated pull/press/lunge/arms, row/legs/shoulders/arms/lower-leg, and optional upper/pincha/athletic-support programs. Added one-time seed revisions for workout IDs 39-41 so existing installs receive the new templates while retaining favorites; updated session drafts and added any new exercises to the local library.
 

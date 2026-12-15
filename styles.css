@@ -5011,6 +5011,59 @@ input[type="number"]::-webkit-outer-spin-button {
   margin-bottom: 4px;
 }
 
+/* Anchors inherit the body line-height; buttons do not. Match the buttons. */
+a.header-action-btn {
+  line-height: normal;
+  text-decoration: none;
+}
+
+/* Entry point to insights.html from the history screen. */
+.insights-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  min-height: 56px;
+  margin-bottom: var(--spacing-lg);
+  padding: var(--spacing-md) var(--gutter-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--elevation-low);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.insights-link:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-subtle);
+}
+
+.insights-link:focus-visible {
+  outline: 2px solid var(--state-focus);
+  outline-offset: 2px;
+}
+
+.insights-link-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.insights-link-text strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.insights-link-text span {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.insights-link .icon {
+  flex: none;
+  color: var(--color-accent);
+}
+
 .history-layout {
   display: grid;
   grid-template-columns: 1fr 1.2fr;

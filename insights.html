@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>Training Insights · Workout Tracker</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="apple-touch-icon" href="favicon.svg" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="styles.css?v=1.30.0" />
+    <link rel="stylesheet" href="insights.css?v=1.30.0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+  </head>
+  <body>
+    <script>
+      if (localStorage.getItem("theme") === "light") {
+        document.body.classList.add("light-mode");
+      }
+    </script>
+    <div class="ins-app">
+      <header class="ins-header">
+        <a class="ins-back" href="index.html" aria-label="Back to Workout Tracker">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          Tracker
+        </a>
+        <div class="ins-heading">
+          <h1 class="ins-title">Training insights</h1>
+          <p class="ins-source" id="insSource" role="status"></p>
+        </div>
+        <details class="ins-menu" id="insMenu">
+          <summary class="ins-menu-toggle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+            </svg>
+            Data
+          </summary>
+          <div class="ins-menu-panel">
+            <p class="ins-menu-label">Read data from</p>
+            <button type="button" class="ins-menu-item" data-source="local">
+              This device
+              <span>What the tracker has saved in this browser</span>
+            </button>
+            <button type="button" class="ins-menu-item" data-source="drive" id="insDriveBtn">
+              Google Drive
+              <span id="insDriveHint">Latest synced copy, read-only</span>
+            </button>
+            <button type="button" class="ins-menu-item" data-source="file">
+              Backup file…
+              <span>A .json export or the Drive sync file</span>
+            </button>
+            <input type="file" id="insFileInput" accept="application/json,.json" hidden />
+            <p class="ins-menu-label">Take it elsewhere</p>
+            <button type="button" class="ins-menu-item" id="insCsvBtn">
+              Download CSV
+              <span>One row per set, for Sheets or a notebook</span>
+            </button>
+          </div>
+        </details>
+      </header>
+
+      <div class="ins-toolbar" id="insToolbar">
+        <nav class="ins-tabs" aria-label="Insight views">
+          <a href="#overview" data-tab="overview">Overview</a>
+          <a href="#exercises" data-tab="exercises">Exercises</a>
+          <a href="#log" data-tab="log">Log</a>
+        </nav>
+        <div class="ins-seg" id="insPeriod" role="group" aria-label="Time period"></div>
+      </div>
+
+      <main id="insMain" class="ins-main"></main>
+    </div>
+    <div id="insTooltip" class="ins-tooltip" role="tooltip" hidden></div>
+
+    <script src="workout-data.js?v=1.30.0"></script>
+    <script src="insights.js?v=1.30.0"></script>
+  </body>
+</html>
