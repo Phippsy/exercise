@@ -305,7 +305,8 @@ try {
   const empty = await open({ viewport: { width: 1280, height: 900 } });
   page = empty.page;
   assert.match(await page.locator(".ins-empty h2").innerText(), /No training data here yet/);
-  assert.equal(await page.locator("#insToolbar").isVisible(), false);
+  assert.equal(await page.locator("#insPeriod").isVisible(), false, "no period filter without data");
+  assert.equal(await page.locator('.ins-tabs a[data-tab="benchmarks"]').isVisible(), true, "Benchmarks is reachable with no workouts logged");
   assert.equal(await page.locator('.ins-empty [data-source="drive"]').isDisabled(), true, "Drive needs sync set up first");
   await page.locator("#insFileInput").setInputFiles({ name: "notes.json", mimeType: "application/json", buffer: Buffer.from("{\"a\":1}") });
   await page.waitForFunction(() => document.querySelector("#insSource").classList.contains("is-error"));

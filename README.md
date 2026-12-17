@@ -171,6 +171,8 @@ exercise. In the installed iOS app the page opens inside the app.
   rep count, and every session.
 - **Log**: how often each workout was done and its typical size, then every
   session by week with its sets.
+- **Benchmarks**: whether a reduced training dose is holding your strength,
+  size, fitness and mobility. See [Maintenance benchmarks](#maintenance-benchmarks).
 
 Use the period buttons (4 wk to All) to change the window. Weeks run Monday
 to Sunday in local time, matching the weekly programme dashboard.
@@ -238,6 +240,79 @@ node --test scripts/workout-data.test.mjs   # connector
 node scripts/insights-smoke-test.mjs        # page, needs the local server
 ```
 
+## Maintenance benchmarks
+
+The **Benchmarks** tab on the insights page answers a different question from
+the rest of it. The workout log records inputs (sets, reps, volume); this
+records outcomes: is your strength, size, fitness and mobility holding up?
+
+Everything is compared with a **baseline date**, which is the day you first
+open the tab unless you change it under **Baseline and benchmark exercises**.
+Set it to the day the maintenance phase started.
+
+### What it tracks
+
+| Section | What you record | How often |
+| --- | --- | --- |
+| Strength | Nothing extra: it reads the first working set of five benchmark exercises from your workout log | Every session |
+| Muscle and body composition | Body weight, upper arm, mid-thigh, waist, optional scale muscle mass, progress photos | Weight 3 mornings a week; the rest monthly |
+| Cardiovascular fitness | Resting heart rate, estimated VO₂ max, heart rate at a familiar pace, pace at a familiar heart rate | Weekly to monthly |
+| Mobility and function | Shoulder flexion, deep squat (1 to 5), single-leg balance, pincha, handstand and L-sit holds | Every 4 weeks |
+| Weekly check-in | Energy, recovery, joint comfort, enjoyment, motivation (1 to 10) | Weekly |
+
+Open a row to add a reading, see its trend against the baseline, or remove a
+reading. The **To do** chips at the top list what is due and jump to it.
+**Import smart-scale CSV** adds body weight and muscle mass from a scale
+app's export (a date column plus `WEIGHT` in lbs or kg); if the file covers
+several people it asks whose readings to use.
+
+### Strength benchmarks
+
+The five slots are upper-body push, relative pulling, horizontal pull,
+posterior chain and lower body. The first time you open the tab it picks the
+closest match from the exercises you have logged (for example Dumbbell Chest
+Press, Pull-Ups, Seated Cable Row, Stiff-Leg Deadlift / RDL, Leg Press) and
+keeps that choice. Change any of them, or set one to **Not tracked**, under
+**Baseline and benchmark exercises**.
+
+- Each session counts its **first working set**: sets lighter than 85% of the
+  session's heaviest are treated as warm-ups.
+- That set becomes one number: estimated 1RM for weighted lifts, reps for
+  bodyweight moves.
+- The **baseline** is the middle value of the last three sessions on or
+  before the baseline date (or the first three sessions if there are none).
+- When logging a benchmark exercise, the tracker asks for **reps in reserve**
+  (0 to 4+) on that first working set. It is optional. Once three baseline
+  sessions and a later one have it, reps in reserve are added to the reps, so
+  a hard set and an easy set at the same weight are no longer treated as
+  equal. Logging has to start within five weeks of the baseline for this.
+
+### When to act
+
+The verdict at the top applies these rules, most serious first:
+
+| What it sees | Verdict |
+| --- | --- |
+| A benchmark is 5% or more below baseline on three sessions running | Strength is slipping: look at recovery, nutrition and training dose |
+| Upper arm or mid-thigh is 2% or more below baseline on the last two measurements | Muscle measurements are down: review training and nutrition |
+| Strength is holding and your check-in scores or a mobility benchmark have improved | Maintenance is working |
+| Strength is holding | Holding steady |
+| No benchmark has a session after its baseline yet | Building your baseline |
+
+One or two low sessions are shown but do not change the verdict. These
+thresholds are practical guidelines, not established cut-offs. None of this
+needs a maximal test.
+
+Measurements and check-ins are stored on this device and included in Google
+Drive sync and the full backup, so they move between devices with the rest of
+your data. Viewing a Drive copy or a backup file on the insights page is
+read-only.
+
+```bash
+node --test scripts/benchmark-data.test.mjs  # rules and data
+node scripts/benchmarks-smoke-test.mjs       # page and tracker, needs the local server
+```
+
 ## Design Philosophy
 
 This application follows these core principles:
@@ -294,7 +369,8 @@ The application uses a cohesive design system inspired by modern UI principles:
 ### Data Storage
 
 All data lives in browser localStorage (`workoutSessions`, `workoutHistory`,
-`workouts`, `workoutCollections`, `exerciseLibrary`) and, when Drive sync is
+`workouts`, `workoutCollections`, `exerciseLibrary`, plus `maintenanceLog` for
+benchmark measurements and check-ins) and, when Drive sync is
 on, in a single `workout-tracker-data.json` in your Google Drive.
 `workout-data.js` reads either one (see Training insights).
 
@@ -308,7 +384,8 @@ Sessions are stored as JSON, one record per exercise logged:
   exerciseName: string,
   muscleGroup: string,
   date: ISO string,
-  sets: [{ reps: number, weight_kg: number }]
+  sets: [{ reps: number, weight_kg: number }],
+  rir: number // optional: reps in reserve on the first working set (0-4)
 }
 ```
 

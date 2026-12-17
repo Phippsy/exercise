@@ -25,6 +25,8 @@
     workouts: "workouts",
     collections: "workoutCollections",
     exerciseLibrary: "exerciseLibrary",
+    // Benchmark measurements and check-ins; interpreted by benchmark-data.js.
+    maintenanceLog: "maintenanceLog",
   };
   const DRIVE_FILE_NAME = "workout-tracker-data.json";
   const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -96,6 +98,10 @@
       workouts: list(raw.workouts),
       collections: list(raw.collections),
       exerciseLibrary: list(raw.exerciseLibrary),
+      maintenanceLog:
+        raw.maintenanceLog && typeof raw.maintenanceLog === "object"
+          ? raw.maintenanceLog
+          : null,
       meta: { ...(raw.meta || {}) },
     };
   }
@@ -114,6 +120,7 @@
       workouts: read(STORAGE_KEYS.workouts),
       collections: read(STORAGE_KEYS.collections),
       exerciseLibrary: read(STORAGE_KEYS.exerciseLibrary),
+      maintenanceLog: read(STORAGE_KEYS.maintenanceLog),
       meta: { format: "local" },
     });
   }
@@ -137,6 +144,7 @@
           workouts: data.workouts,
           collections: data.workoutCollections,
           exerciseLibrary: data.exerciseLibrary,
+          maintenanceLog: data.maintenanceLog,
           meta: {
             format: "drive-sync",
             exportedAt: json.exportedAt,
@@ -153,6 +161,7 @@
           workouts: json.workouts || (json.workout ? [json.workout] : []),
           collections: json.workoutCollections,
           exerciseLibrary: json.exerciseLibrary,
+          maintenanceLog: json.maintenanceLog,
           meta: {
             format: json.exportType || "export",
             exportedAt: json.exportDate,
@@ -226,6 +235,13 @@
     if (!Number.isFinite(reps) || reps <= 0) return null;
     const weight = Number(set.weight_kg);
     return { reps, weight: Number.isFinite(weight) && weight > 0 ? weight : 0 };
+  }
+
+  function cleanRir(value) {
+    const rir = Number(value);
+    return value != null && value !== "" && Number.isFinite(rir) && rir >= 0 && rir <= 10
+      ? rir
+      : null;
   }
 
   function build(rawInput) {
@@ -303,6 +319,8 @@
         topWeight: topSet.weight,
         topSet,
         e1rm: round1(e1rm),
+        // Reps in reserve on the first working set, when the tracker logged it.
+        rir: cleanRir(entry.rir),
         prs: [],
       });
     });

@@ -3917,6 +3917,76 @@ button {
   gap: var(--spacing-md);
 }
 
+/* Reps in reserve, asked under the sets of a benchmark exercise. */
+.rir-field {
+  padding: var(--spacing-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+}
+
+.paired-exercise-column .rir-field {
+  margin-top: var(--spacing-md);
+}
+
+.rir-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+.rir-tag {
+  padding: 1px 7px;
+  border: 1px solid color-mix(in oklab, var(--color-accent) 40%, var(--border-subtle));
+  border-radius: var(--radius-pill);
+  color: var(--color-accent);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rir-hint {
+  margin: 2px 0 var(--spacing-sm);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.rir-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.rir-option {
+  min-height: 44px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.rir-option:hover {
+  border-color: var(--color-accent);
+}
+
+.rir-option[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.rir-option:focus-visible {
+  outline: 2px solid var(--state-focus);
+  outline-offset: 2px;
+}
+
 .warmup-suggestion {
   background: var(--bg-surface-subtle);
   border: 1px dashed var(--border-subtle);

@@ -52,6 +52,23 @@ with numbers counted straight from that fixture, and fails on any horizontal
 overflow at 320/375/393/1280px. Screenshots land in
 `.screenshots/<browser>/insights-*.png` — view them before shipping.
 
+### Benchmarks tab
+
+The Benchmarks tab (`benchmarks.js`, `benchmark-data.js`) and the
+reps-in-reserve field it adds to the tracker have their own checks. Run both
+after any change to those files, to `workout-data.js`, or to the session
+form / save code in `app.js`:
+
+```bash
+node --test scripts/benchmark-data.test.mjs  # rules and data, no browser
+node scripts/benchmarks-smoke-test.mjs       # needs the local server; BROWSER=webkit for Safari's engine
+```
+
+The smoke test seeds five lifts with a known outcome each (stable, up, one
+low session, down, no session since baseline), checks the statuses and
+verdict against that, adds and removes readings, and logs reps in reserve in
+the tracker. Screenshots: `.screenshots/<browser>/benchmarks-*.png`.
+
 ## Cache Busting for JavaScript and CSS
 
 ### Why This Matters
@@ -97,14 +114,23 @@ Examples:
    - `<link rel="stylesheet" href="styles.css?v=X.X.X" />`
    - `<script src="app.js?v=X.X.X"></script>`
 4. Increment the version appropriately
-5. `insights.html` loads `styles.css`, `insights.css`, `workout-data.js` and
-   `insights.js` with the same `?v=` parameter. Set all four to the new
-   version whenever any of those files (or `styles.css`) changes
+5. `insights.html` loads `styles.css`, `insights.css`, `workout-data.js`,
+   `benchmark-data.js`, `benchmarks.js` and `insights.js` with the same `?v=`
+   parameter, and `index.html` also loads `benchmark-data.js`. Set every one
+   to the new version whenever any of those files changes
 6. Commit and deploy
 
 ### Current Version
 
-**Current Version: 1.31.0** (as of 2026-12-15)
+**Current Version: 1.32.0** (as of 2026-12-16)
+
+- 1.32.0: Maintenance benchmarks dashboard (new Benchmarks tab on the insights page).
+  Tracks outcomes rather than inputs: is strength, size, fitness and mobility holding up on a reduced training dose? A verdict card at the top applies fixed rules ("when to act"), then five sections: Strength, Muscle and body composition, Cardiovascular fitness, Mobility and function, and a weekly check-in.
+  Strength: five benchmark slots (upper-body push, relative pulling, horizontal pull, posterior chain, lower body) matched to the user's own exercises by name and fixed on first visit; changeable under "Baseline and benchmark exercises". Each session is reduced to its first working set (warm-ups under 85% of the top weight are skipped), then to estimated 1RM (weighted) or reps (bodyweight), and compared with a baseline: the median of the last three sessions on or before the baseline date. "Down" means 5% or more below baseline on three sessions running; one or two low sessions are flagged but not acted on.
+  Reps in reserve: the tracker now asks for RIR (0 to 4+) under the sets of benchmark exercises only, stored as `rir` on the session record. It is optional. RIR is added to the reps for comparison only when both sides have it (see `strengthBenchmark` in `benchmark-data.js`); otherwise weight and reps alone are used.
+  Measurements and check-ins: stored in a new `maintenanceLog` localStorage key (entries, weekly check-ins, settings). Body weight is averaged per week. Removed readings are kept as tombstones so a sync cannot bring them back. Body weight and muscle mass can be imported from a smart-scale CSV; a household export asks whose readings to use rather than blending people.
+  Sync: `maintenanceLog` is included in Google Drive push/pull/merge (merge is per-record, newest edit wins) and in the full backup export/import. Older Drive files and backups without it leave the device's log untouched. The insights page reads it from whichever source is selected and is read-only for Drive and file sources.
+  The insights tabs now stay visible when no workouts are logged, so Benchmarks is reachable on a device with no training data.
 
 - 1.31.0: Insights reachable from the home screen, plus a visual pass over the whole app.
   Insights: added to the mobile bottom bar (six equal slots; 60px each on a 393px iPhone, 48px at 320px). In 1.30.0 the only way in on a phone was a card inside Workout History. The exercise screen's Exercise Insights card also gets a "Full progress" link that opens that exercise on the insights page. `insights.html` is inside the manifest `scope`, so the installed iOS app opens it in-app; the page now covers the translucent status bar so content no longer scrolls up under the clock.

@@ -3228,6 +3228,7 @@ class WorkoutTracker {
 
     this.renderPreviousSession(exercise);
     this.renderSessionForm(exercise);
+    this.renderRirField("rirField", exercise);
     this.renderSessionHistory(exercise);
     this.renderExerciseInsights(exercise);
 
@@ -3257,6 +3258,7 @@ class WorkoutTracker {
       exercise1.muscle_group;
     this.renderPairedPreviousSession(exercise1, "pairedPreviousSession1");
     this.renderPairedSessionForm(exercise1, "pairedSetsContainer1", 1);
+    this.renderRirField("pairedRirField1", exercise1);
 
     // Set up exercise 2
     document.getElementById("pairedExercise2Name").textContent = exercise2.name;
@@ -3264,6 +3266,7 @@ class WorkoutTracker {
       exercise2.muscle_group;
     this.renderPairedPreviousSession(exercise2, "pairedPreviousSession2");
     this.renderPairedSessionForm(exercise2, "pairedSetsContainer2", 2);
+    this.renderRirField("pairedRirField2", exercise2);
 
     this.showView("exerciseDetailView");
 
@@ -3622,6 +3625,12 @@ class WorkoutTracker {
       return;
     }
 
+    sessions.forEach((session) => {
+      const number = session.exerciseName === this.pairedExercises[0].name ? 1 : 2;
+      const rir = this.getRirValue(`pairedRirField${number}`);
+      if (rir !== null) session.rir = rir;
+    });
+
     this.sessions.push(...sessions);
     this.saveSessions();
 
@@ -3698,11 +3707,80 @@ class WorkoutTracker {
     const meta = document.createElement("div");
     meta.className = "session-meta";
     const date = new Date(lastSession.date);
-    meta.textContent = `Completed on ${this.formatDate(date)}`;
+    meta.textContent = `Completed on ${this.formatDate(date)}${
+      Number.isFinite(lastSession.rir)
+        ? ` · ${this.formatRir(lastSession.rir)} in reserve`
+        : ""
+    }`;
     sessionDiv.appendChild(meta);
 
     container.innerHTML = "";
     container.appendChild(sessionDiv);
+  }
+
+  // ---- Reps in reserve (benchmark exercises only) ----
+
+  // The five strength benchmarks are chosen on the insights page; only
+  // those ask for reps in reserve, so ordinary logging stays as quick.
+  isBenchmarkExercise(name) {
+    if (typeof BenchmarkData === "undefined") return false;
+    const key = String(name || "").trim().toLowerCase();
+    const candidates = BenchmarkData.candidatesFromSessions(this.sessions);
+    // Include an exercise that has never been logged, so its very first
+    // session can carry reps in reserve too.
+    if (!candidates.some((candidate) => candidate.key === key)) {
+      candidates.push({ key, name: String(name).trim(), sessions: 0, lastTs: 0 });
+    }
+    return BenchmarkData.resolveStrength(
+      BenchmarkData.readLog(localStorage),
+      candidates,
+    ).some((slot) => slot.key === key);
+  }
+
+  formatRir(value) {
+    return value >= 4 ? "4+" : String(value);
+  }
+
+  renderRirField(containerId, exercise) {
+    const field = document.getElementById(containerId);
+    if (!field) return;
+    const show = this.isBenchmarkExercise(exercise.name);
+    field.classList.toggle("hidden", !show);
+    field.innerHTML = "";
+    if (!show) return;
+
+    const last = this.getLastSession(exercise.name);
+    const lastTime =
+      last && Number.isFinite(last.rir)
+        ? ` Last time: ${this.formatRir(last.rir)}.`
+        : "";
+    field.innerHTML = `
+      <p class="rir-title">Reps in reserve <span class="rir-tag">Benchmark</span></p>
+      <p class="rir-hint">On your first working set, how many more reps could you have done?${lastTime}</p>
+      <div class="rir-options" role="group" aria-label="Reps in reserve on the first working set">
+        ${[0, 1, 2, 3, 4]
+          .map(
+            (n) =>
+              `<button type="button" class="rir-option" data-rir="${n}" aria-pressed="false">${this.formatRir(n)}</button>`,
+          )
+          .join("")}
+      </div>`;
+    const options = Array.from(field.querySelectorAll(".rir-option"));
+    options.forEach((option) => {
+      option.addEventListener("click", () => {
+        const selected = option.getAttribute("aria-pressed") !== "true";
+        options.forEach((other) => other.setAttribute("aria-pressed", "false"));
+        option.setAttribute("aria-pressed", String(selected));
+      });
+    });
+  }
+
+  // null when the field is hidden or nothing was chosen (it is optional).
+  getRirValue(containerId) {
+    const pressed = document.querySelector(
+      `#${containerId} .rir-option[aria-pressed="true"]`,
+    );
+    return pressed ? Number(pressed.dataset.rir) : null;
   }
 
   renderSessionForm(exercise) {
@@ -4004,6 +4082,8 @@ class WorkoutTracker {
 
     session.totalVolume = this.calculateVolume(sets);
     session.pr = this.getPrFlags(this.currentExercise.name, sets);
+    const rir = this.getRirValue("rirField");
+    if (rir !== null) session.rir = rir;
 
     this.sessions.push(session);
     this.saveSessions();
@@ -7979,6 +8059,8 @@ class WorkoutTracker {
       sessions: this.sessions,
       workouts: this.workouts,
       exerciseLibrary: this.exerciseLibrary,
+      // Benchmark measurements and check-ins from the insights page.
+      maintenanceLog: this._readMaintenanceLog() || undefined,
     };
 
     const dataStr = JSON.stringify(exportData, null, 2);
@@ -8473,6 +8555,9 @@ class WorkoutTracker {
         this.saveSessions();
         this.saveWorkouts();
         this.saveExerciseLibrary();
+        const benchmarksImported = this._mergeMaintenanceLog(
+          importedData.maintenanceLog,
+        );
 
         // Refresh all views
         this.renderWorkoutList();
@@ -8508,6 +8593,8 @@ class WorkoutTracker {
           if (results.exercises.skipped > 0)
             message += `, ${results.exercises.skipped} skipped`;
         }
+
+        if (benchmarksImported) message += "\nBenchmark readings: merged";
 
         this.showSuccessMessage(message);
       } catch (error) {
@@ -8829,10 +8916,41 @@ class WorkoutTracker {
         workoutSessions: this.sessions,
         workoutHistory: this.workoutHistory,
         activeSessionDrafts: this.activeSessionDrafts,
+        maintenanceLog: this._readMaintenanceLog(),
         userName: localStorage.getItem("userName") || "",
         theme: localStorage.getItem("theme") || "dark",
       },
     };
+  }
+
+  // Benchmark measurements and check-ins. The insights page owns this data
+  // (see benchmark-data.js); the tracker only carries it through sync,
+  // export and import.
+  _readMaintenanceLog() {
+    try {
+      return JSON.parse(localStorage.getItem("maintenanceLog") || "null");
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Returns true when there was something to merge in.
+  _mergeMaintenanceLog(incoming) {
+    if (
+      !incoming ||
+      typeof incoming !== "object" ||
+      typeof BenchmarkData === "undefined"
+    ) {
+      return false;
+    }
+    localStorage.setItem(
+      "maintenanceLog",
+      JSON.stringify(
+        BenchmarkData.mergeLogs(this._readMaintenanceLog(), incoming),
+      ),
+    );
+    this._markLocalChange();
+    return true;
   }
 
   _describePayload(p) {
@@ -8881,6 +8999,10 @@ class WorkoutTracker {
         "activeSessionDrafts",
         JSON.stringify(this.activeSessionDrafts),
       );
+    }
+    // Absent in files written by older versions: keep what this device has.
+    if (d.maintenanceLog && typeof d.maintenanceLog === "object") {
+      localStorage.setItem("maintenanceLog", JSON.stringify(d.maintenanceLog));
     }
     if (typeof d.userName === "string" && d.userName) {
       localStorage.setItem("userName", d.userName);
@@ -8947,6 +9069,11 @@ class WorkoutTracker {
         ...(rd.activeSessionDrafts || {}),
         ...(ld.activeSessionDrafts || {}),
       },
+      maintenanceLog:
+        typeof BenchmarkData !== "undefined" &&
+        (ld.maintenanceLog || rd.maintenanceLog)
+          ? BenchmarkData.mergeLogs(ld.maintenanceLog, rd.maintenanceLog)
+          : ld.maintenanceLog || rd.maintenanceLog || null,
       userName: ld.userName || rd.userName || "",
       theme: ld.theme || rd.theme || "dark",
     };

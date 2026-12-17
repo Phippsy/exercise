@@ -14,7 +14,7 @@
     { id: "52", label: "1 yr" },
     { id: "all", label: "All" },
   ];
-  const TABS = ["overview", "exercises", "log"];
+  const TABS = ["overview", "exercises", "log", "benchmarks"];
   const SORTS = {
     sessions: ["Most trained", (a, b) => b.sessions - a.sessions || b.lastTs - a.lastTs],
     recent: ["Recently trained", (a, b) => b.lastTs - a.lastTs],
@@ -32,8 +32,11 @@
     ["reps", "Total reps", "reps"],
   ];
 
+  const initialRaw = WD.readLocal(localStorage);
   const state = {
-    ds: WD.build(WD.readLocal(localStorage)),
+    ds: WD.build(initialRaw),
+    // Benchmark measurements and check-ins from the same source as `ds`.
+    maintenanceLog: initialRaw.maintenanceLog,
     source: { type: "local" },
     status: null,
     period: "12",
@@ -926,7 +929,9 @@
         `${fmtDate(state.ds.firstTs, { year: true })} to ${fmtDate(state.ds.lastTs, { year: true })}`;
     }
 
-    $("#insToolbar").hidden = !hasData;
+    // Benchmarks has its own baseline instead of the period filter. The tabs
+    // stay visible with no workouts logged: Benchmarks is usable without any.
+    $("#insPeriod").hidden = !hasData || state.tab === "benchmarks";
     document.querySelectorAll(".ins-tabs a").forEach((link) => {
       if (link.dataset.tab === state.tab) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
@@ -949,6 +954,10 @@
     hideTooltip();
     const hasData = state.ds.workoutDays.length > 0;
     renderChrome(hasData);
+    if (state.tab === "benchmarks") {
+      benchmarksTab.render();
+      return;
+    }
     if (!hasData) {
       main.innerHTML = emptyCard(
         "No training data here yet",
@@ -983,6 +992,7 @@
 
   function setData(raw, source) {
     state.ds = WD.build(raw);
+    state.maintenanceLog = raw.maintenanceLog;
     state.source = source;
     state.status = null;
     render();
@@ -1142,6 +1152,23 @@
     if (event.persisted) reloadLocal();
   });
   window.addEventListener("hashchange", readRoute);
+
+  // benchmarks.js builds the Benchmarks tab from these shared pieces.
+  const benchmarksTab = window.BenchmarksTab({
+    state,
+    main,
+    render,
+    esc,
+    fmtDate,
+    fmtNum,
+    fmtInt,
+    plural,
+    relDay,
+    exerciseHref,
+    niceStep,
+    bindHover,
+    sourceLabel,
+  });
 
   const savedPeriod = localStorage.getItem("insightsPeriod");
   if (PERIODS.some((p) => p.id === savedPeriod)) {
