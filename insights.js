@@ -37,6 +37,8 @@
     ds: WD.build(initialRaw),
     // Benchmark measurements and check-ins from the same source as `ds`.
     maintenanceLog: initialRaw.maintenanceLog,
+    // Body-weight readings [{ date, kg }] from data/weight.json.
+    weight: null,
     source: { type: "local" },
     status: null,
     period: "12",
@@ -1169,6 +1171,17 @@
     bindHover,
     sourceLabel,
   });
+
+  // Body weight is published with the site: a scheduled workflow copies it
+  // from the smart-scale sheet (see scripts/fetch-weight.mjs).
+  fetch("data/weight.json", { cache: "no-cache" })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((feed) => {
+      if (!feed || !Array.isArray(feed.readings)) return;
+      state.weight = feed.readings;
+      if (state.tab === "benchmarks") render();
+    })
+    .catch(() => {});
 
   const savedPeriod = localStorage.getItem("insightsPeriod");
   if (PERIODS.some((p) => p.id === savedPeriod)) {

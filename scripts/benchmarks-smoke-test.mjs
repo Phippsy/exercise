@@ -64,24 +64,30 @@ const maintenanceLog = {
   version: 1,
   settings: { baselineDate: day(28), strength: {}, updatedAt: "2026-12-01T00:00:00.000Z" },
   entries: [
-    entry("upperArm", 60, 36.0), entry("upperArm", 30, 36.1), entry("upperArm", 2, 36.0),
-    entry("midThigh", 30, 56.0),
-    entry("bodyWeight", 30, 74.8), entry("bodyWeight", 16, 74.6), entry("bodyWeight", 9, 74.4), entry("bodyWeight", 2, 74.2),
     entry("restingHr", 35, 52), entry("restingHr", 5, 50),
-    entry("shoulderFlexion", 30, 150, "Ribs flaring"), entry("shoulderFlexion", 1, 160),
+    entry("vo2max", 40, 48),
+    // Typed in before the scale feed existed, on a day the feed doesn't cover.
+    entry("bodyWeight", 30, 74.8),
+    // From 1.32.0, no longer shown: must be ignored but kept in the log.
+    entry("upperArm", 30, 36.1),
   ],
   checkins: [[21, 6], [14, 6], [7, 7]].map(([offset, n]) => ({
     week: day(offset + 2), scores: scores(n), updatedAt: "2026-12-01T00:00:00.000Z", // Mondays
   })),
 };
 
+// What the scheduled workflow publishes as data/weight.json.
+const FEED = [{ date: day(16), kg: 74.6 }, { date: day(9), kg: 74.4 }, { date: day(2), kg: 74.2 }];
+
 const browser = await (browserName === "webkit" ? webkit : chromium).launch();
 const errors = [];
 
-async function open(contextOptions, storage, path) {
+async function open(contextOptions, storage, path, feed = FEED) {
   const context = await browser.newContext({ timezoneId: "Europe/London", locale: "en-GB", ...contextOptions });
   await context.route("https://accounts.google.com/**", (route) =>
     route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+  await context.route("**/data/weight.json", (route) =>
+    route.fulfill({ json: { unit: "kg", readings: feed } }));
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -125,6 +131,8 @@ const shot = (page, name, fullPage = true) =>
 const logOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("maintenanceLog")));
 const pills = (page, scope) => page.locator(`${scope} .bm-pill`).allInnerTexts();
 const row = (page, key) => page.locator(`[data-bm-open="${key}"]`);
+// The feed arrives just after the first render.
+const feedLoaded = (page) => row(page, "m-bodyWeight").locator(".bm-row-meta", { hasText: "74.2 kg" }).waitFor();
 
 try {
   // ---- iPhone: read the dashboard ----
@@ -134,6 +142,7 @@ try {
   );
   let { page } = phone;
   await page.locator("#bmVerdict").waitFor();
+  await feedLoaded(page);
   assert.equal(await page.locator(".ins-tabs a[aria-current]").innerText(), "Benchmarks");
   assert.equal(await page.locator("#insPeriod").isVisible(), false, "no period filter: the baseline is the comparison");
 
@@ -149,13 +158,27 @@ try {
   assert.match(await row(page, "lift-hinge").locator(".bm-row-meta").innerText(), /^70 kg × 7 · 3d ago$/);
   assert.match(await row(page, "lift-push").locator(".bm-row-meta").innerText(), /^27\.5 kg × 10 · 2 in reserve/);
   assert.deepEqual(await page.locator(".bm-chip").allInnerTexts(), [
-    "Weekly check-in", "1 of 3 weigh-ins this week", "Due: mid-thigh",
+    "Weekly check-in", "1 of 3 weigh-ins this week", "Due: estimated vo₂ max",
   ]);
   assert.deepEqual(await page.locator(".bm-rules li.is-current .bm-rule-response").allInnerTexts(), [
     "Ignore in isolation", "Investigate recovery, nutrition and training dose",
   ]);
-  assert.deepEqual(await pills(page, "#bm-body"), ["Steady", "Due", "Not started", "Optional", "Not started"]);
-  assert.deepEqual((await pills(page, "#bm-mobility")).slice(0, 2), ["Improved", "Not started"]);
+  assert.deepEqual(await page.locator("#insMain > section h2").allInnerTexts(), [
+    "Strength is slipping", "Strength", "Body weight", "Cardiovascular fitness", "Weekly check-in", "When to act",
+  ]);
+  assert.deepEqual(await pills(page, "#bm-cardio"), ["Steady", "Due"]);
+
+  // Body weight comes from the scale feed, averaged per week. It can't be typed in.
+  const weight = row(page, "m-bodyWeight");
+  assert.equal(await weight.locator(".bm-row-meta").innerText(), "74.2 kg average · week of 14 Dec · 1 weigh-in");
+  assert.equal(await weight.locator(".bm-delta").innerText(), "−0.6 kg");
+  assert.deepEqual(await weight.locator(".bm-pill").allInnerTexts(), []);
+  await weight.locator("summary").tap();
+  assert.deepEqual(await weight.locator(".bm-list-value").allInnerTexts(), ["74.2 kg", "74.4 kg", "74.6 kg", "74.8 kg"]);
+  assert.equal(await weight.locator(".bm-form").count(), 0);
+  assert.equal(await weight.locator(".bm-remove").count(), 1, "only the typed-in reading can be removed");
+  assert.equal(await weight.locator(".ins-chart svg .ins-dot").count(), 4, "one point per week");
+  await weight.locator("summary").tap();
   await assertFits(page, "iPhone benchmarks");
   await shot(page, "benchmarks-iphone.png");
 
@@ -184,47 +207,37 @@ try {
   await shot(page, "benchmarks-iphone-lift.png", false);
   await row(page, "lift-hinge").locator("summary").tap();
 
-  // ---- Add readings ----
-  await page.locator(".bm-chip", { hasText: "Due: mid-thigh" }).tap();
-  const thigh = row(page, "m-midThigh");
-  assert.equal(await thigh.evaluate((el) => el.open), true, "the chip opens the row that is due");
+  // ---- Add and remove a reading ----
+  await page.locator(".bm-chip", { hasText: "Due: estimated vo₂ max" }).tap();
+  const vo2 = row(page, "m-vo2max");
+  assert.equal(await vo2.evaluate((el) => el.open), true, "the chip opens the row that is due");
   const add = async (scope, value) => {
     await scope.locator('input[name="value"]').fill(value);
     await scope.locator('button[type="submit"]').tap();
   };
-  await add(thigh, "abc");
-  assert.match(await thigh.locator(".bm-notice.is-error").innerText(), /Enter a number/);
-  await add(thigh, "560");
-  assert.match(await thigh.locator(".bm-notice.is-error").innerText(), /too high/);
-  await add(thigh, "55,8");
-  assert.equal(await thigh.locator(".bm-notice").innerText(), "Added 55.8 cm.");
-  assert.deepEqual(await thigh.locator(".bm-pill").allInnerTexts(), ["Steady"]);
-  assert.equal(await thigh.locator(".bm-delta").innerText(), "−0.2 cm");
-  assert.equal(await thigh.locator(".ins-chart svg").count(), 1, "two readings make a trend");
-  assert.equal(await page.locator(".bm-chip", { hasText: "mid-thigh" }).count(), 0);
+  await add(vo2, "abc");
+  assert.match(await vo2.locator(".bm-notice.is-error").innerText(), /Enter a number/);
+  await add(vo2, "560");
+  assert.match(await vo2.locator(".bm-notice.is-error").innerText(), /too high/);
+  await add(vo2, "47");
+  assert.equal(await vo2.locator(".bm-notice").innerText(), "Added 47 ml/kg/min.");
+  // Removing it keeps a tombstone so a sync can't bring it back.
+  await vo2.locator(".bm-remove").first().tap();
+  assert.deepEqual(await vo2.locator(".bm-pill").allInnerTexts(), ["Due"]);
   let saved = await logOf(page);
-  assert.deepEqual(saved.entries.filter((e) => e.metric === "midThigh").map((e) => [e.date, e.value]), [[day(30), 56], [day(0), 55.8]]);
+  assert.deepEqual(saved.entries.filter((e) => e.metric === "vo2max").map((e) => [e.value, Boolean(e.deleted)]), [[48, false], [47, true]]);
+  await add(vo2, "48,5");
+  assert.equal(await vo2.locator(".bm-notice").innerText(), "Added 48.5 ml/kg/min.");
+  assert.deepEqual(await vo2.locator(".bm-pill").allInnerTexts(), ["Steady"]);
+  assert.equal(await vo2.locator(".bm-delta").innerText(), "+0.5 ml/kg/min");
+  assert.equal(await vo2.locator(".ins-chart svg").count(), 1, "two readings make a trend");
+  assert.equal(await page.locator(".bm-chip", { hasText: "vo₂" }).count(), 0);
+  saved = await logOf(page);
+  assert.equal(saved.entries.some((e) => e.metric === "upperArm"), true, "readings no longer shown are kept, not deleted");
+  assert.equal(saved.entries.some((e) => e.feed), false, "feed readings are never copied into the log");
   assert.equal(await page.evaluate(() => localStorage.getItem("driveLastLocalChange")), NOW.toISOString(), "flagged for the next Drive sync");
   await assertFits(page, "iPhone benchmarks, form open");
   await shot(page, "benchmarks-iphone-form.png", false);
-
-  const pace = row(page, "m-runPace");
-  await pace.locator("summary").tap();
-  await add(pace, "5.45");
-  assert.match(await pace.locator(".bm-notice.is-error").innerText(), /minutes:seconds/);
-  await add(pace, "5:45");
-  assert.equal(await pace.locator(".bm-notice").innerText(), "Added 5:45 /km.");
-  const photos = row(page, "m-photos");
-  await photos.locator("summary").tap();
-  await photos.locator('button[type="submit"]').tap();
-  assert.match(await photos.locator(".bm-row-meta").innerText(), /^Last taken 16 Dec · Today$/);
-  assert.deepEqual(await photos.locator(".bm-pill").allInnerTexts(), ["Up to date"]);
-
-  // Removing a reading keeps a tombstone so a sync can't bring it back.
-  await pace.locator(".bm-remove").tap();
-  assert.deepEqual(await pace.locator(".bm-pill").allInnerTexts(), ["Not started"]);
-  saved = await logOf(page);
-  assert.equal(saved.entries.find((e) => e.metric === "runPace").deleted, true);
 
   // ---- Weekly check-in ----
   const checkin = page.locator("#bm-checkin");
@@ -261,7 +274,7 @@ try {
   assert.equal(await page.locator("#bmVerdict").innerText(), "Maintenance is working");
   assert.match(
     await page.locator(".bm-verdict-line").first().innerText(),
-    /^Strength is holding on 3 of 4 benchmarks, and your check-in scores are up and overhead shoulder flexion has improved\.$/,
+    /^Strength is holding on 3 of 4 benchmarks, and your check-in scores are up\.$/,
   );
   assert.deepEqual(await page.locator(".bm-rules li.is-current .bm-rule-response").allInnerTexts(), [
     "Continue", "Ignore in isolation", "A successful maintenance phase",
@@ -274,56 +287,29 @@ try {
   await page.locator('input[name="baselineDate"]').fill(day(28));
   await page.locator('.bm-settings-form button[type="submit"]').tap();
 
-  // ---- Smart-scale CSV ----
-  // A household export: someone else's readings must not be blended in.
-  const scaleFile = {
-    name: "scale.csv", mimeType: "text/csv",
-    buffer: Buffer.from(
-      "Time,Family Members,WEIGHT (lbs),BMI,MUSCLE MASS (lbs),MUSCLE MASS %\r\n" +
-        `${day(1)} 06:10:00,me,164.02,24.3,120.4,0\r\n${day(0)} 06:20:00,me,163.36,24.2,0,0\r\n${day(2)} 06:20:00,me,170,24.2,0,0\r\n` +
-        `${day(1)} 06:30:00,other,132.3,21,90,0\r\n${day(0)} 06:30:00,other,132.1,21,90,0\r\n${day(4)} 06:30:00,other,132.1,21,90,0\r\n${day(5)} 06:30:00,other,132.1,21,90,0\r\n`,
-    ),
-  };
-  await page.locator("#bmScaleFile").setInputFiles(scaleFile);
-  await page.locator(".bm-members").waitFor();
-  assert.match(await page.locator(".bm-members p").innerText(), /readings for 2 people\. Whose are yours\?/);
-  assert.deepEqual(
-    (await page.locator(".bm-members button").allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim()),
-    ["other 4 readings", "me 3 readings"],
-  );
-  assert.equal((await logOf(page)).entries.filter((e) => e.metric === "bodyWeight").length, 4, "nothing imported before choosing");
-  await page.locator(".bm-members button", { hasText: "me" }).tap();
-  await page.locator(".bm-import .bm-notice").waitFor();
-  // The reading already logged for two days ago is not duplicated.
-  assert.equal(await page.locator(".bm-import .bm-notice").innerText(), "Added 2 weight readings and 1 muscle-mass reading.");
-  assert.match(await row(page, "m-bodyWeight").locator(".bm-row-meta").innerText(), /^74\.2 kg average · week of 14 Dec · 3 weigh-ins$/);
-  assert.equal(await page.locator(".bm-chip", { hasText: "weigh-ins" }).count(), 0);
-  // The choice is remembered, so next month's export doesn't ask again.
-  await page.locator("#bmScaleFile").setInputFiles(scaleFile);
-  await page.locator(".bm-import .bm-notice").waitFor();
-  assert.equal(await page.locator(".bm-import .bm-notice").innerText(), "No new readings in that file.");
-  assert.equal(await page.locator(".bm-members").count(), 0);
-
   // ---- Everything survives a reload, and fits narrower phones ----
   await page.reload();
   await page.locator("#bmVerdict").waitFor();
+  await feedLoaded(page);
   assert.equal(await page.locator("#bmVerdict").innerText(), "Maintenance is working");
-  assert.equal(await page.locator(".bm-todo-label").innerText(), "Nothing due this week");
+  assert.deepEqual(await page.locator(".bm-chip").allInnerTexts(), ["1 of 3 weigh-ins this week"]);
   for (const width of [375, 320]) {
     await page.setViewportSize({ width, height: 812 });
     await page.waitForTimeout(250);
     await assertFits(page, `${width}px benchmarks`);
   }
-  await row(page, "m-upperArm").locator("summary").tap();
+  await row(page, "m-restingHr").locator("summary").tap();
   await assertFits(page, "320px benchmarks, form open");
   await shot(page, "benchmarks-320.png");
   const finalLog = await logOf(page);
   await phone.context.close();
 
   // ---- A backup file is shown read-only ----
-  const desktop = await open({ viewport: { width: 1280, height: 900 } }, { theme: "light" }, "/insights.html#benchmarks");
+  // The scale feed is empty here, as it is before the workflow's first run.
+  const desktop = await open({ viewport: { width: 1280, height: 900 } }, { theme: "light" }, "/insights.html#benchmarks", []);
   page = desktop.page;
   await page.locator("#bmVerdict").waitFor();
+  assert.deepEqual(await row(page, "m-bodyWeight").locator(".bm-pill").allInnerTexts(), ["No data yet"]);
   assert.equal(await page.locator("#bmVerdict").innerText(), "Building your baseline", "usable before any workout is logged");
   assert.equal((await logOf(page)).settings.baselineDate, day(0), "first visit fixes the baseline to today");
   await page.locator("#insFileInput").setInputFiles({
@@ -332,14 +318,14 @@ try {
   });
   await page.waitForFunction(() => document.querySelector("#bmVerdict").textContent === "Strength is slipping");
   assert.match(await page.locator(".bm-readonly").innerText(), /^Viewing backup\.json\. Switch to This device/);
-  assert.equal(await page.locator(".bm-form, .bm-remove, .bm-settings, .bm-import, #bm-checkin button").count(), 0);
+  assert.equal(await page.locator(".bm-form, .bm-remove, .bm-settings, #bm-checkin button").count(), 0);
   assert.equal(await page.locator('#bm-checkin input[name="energy"]').isDisabled(), true);
   // No check-in this week in the file, so it shows the latest one it has.
   assert.match(await page.locator("#bm-checkin .ins-card-head p").innerText(), /^Week of 7 Dec · /);
   assert.equal(await page.locator("#bm-checkin #bmOverall").innerText(), "7.0");
   assert.equal((await logOf(page)).entries.length, 0, "viewing a file never writes to this device");
   await row(page, "lift-pullup").locator("summary").click();
-  await row(page, "m-upperArm").locator("summary").click();
+  await row(page, "m-restingHr").locator("summary").click();
   await assertFits(page, "desktop benchmarks");
   await shot(page, "benchmarks-desktop-light.png");
   await desktop.context.close();
@@ -417,7 +403,7 @@ try {
 
   assert.deepEqual(errors, [], "No browser runtime errors");
   console.log(`${browserName}: benchmarks checks passed: statuses vs fixture, verdict rules, charts, adding and removing`);
-  console.log("readings, check-in, settings, scale CSV, persistence, read-only sources, reps in reserve in the");
+  console.log("readings, check-in, settings, weight feed, persistence, read-only sources, reps in reserve in the");
   console.log("tracker (single and paired), backup export, 320/375/393/1280px.");
 } finally {
   await browser.close();

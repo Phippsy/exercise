@@ -1627,25 +1627,6 @@ body.light-mode {
   border-radius: 50%;
 }
 
-.bm-members {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  flex-basis: 100%;
-}
-
-.bm-members p {
-  flex-basis: 100%;
-  font-size: 13px;
-}
-
-.bm-members small {
-  margin-left: 6px;
-  color: var(--text-muted);
-  font-weight: var(--font-weight-regular);
-}
-
 .bm-dot-base {
   fill: var(--bg-surface);
   stroke: var(--ins-line);
@@ -1710,24 +1691,6 @@ body.light-mode {
   font-size: 13px;
   font-weight: var(--font-weight-medium);
   text-decoration: none;
-}
-
-.bm-import {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.bm-import .ins-note,
-.bm-import .bm-notice {
-  margin: 0;
-}
-
-.bm-import .bm-notice {
-  flex-basis: 100%;
 }
 
 /* Weekly check-in */

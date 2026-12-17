@@ -60,7 +60,7 @@ after any change to those files, to `workout-data.js`, or to the session
 form / save code in `app.js`:
 
 ```bash
-node --test scripts/benchmark-data.test.mjs  # rules and data, no browser
+node --test scripts/benchmark-data.test.mjs scripts/fetch-weight.test.mjs  # rules, data and the sheet reader; no browser
 node scripts/benchmarks-smoke-test.mjs       # needs the local server; BROWSER=webkit for Safari's engine
 ```
 
@@ -122,7 +122,11 @@ Examples:
 
 ### Current Version
 
-**Current Version: 1.32.0** (as of 2026-12-16)
+**Current Version: 1.33.0** (as of 2026-12-17)
+
+- 1.33.0: Benchmarks trimmed to what is actually tracked, and body weight made automatic.
+  Removed from the Benchmarks tab: the muscle and body composition measurements (upper arm, mid-thigh, waist, scale muscle mass, photos), the two running benchmarks, and the whole Mobility and function section. What remains: Strength, Body weight, Cardiovascular fitness (resting heart rate and estimated VO₂ max only), the weekly check-in and When to act. The "muscle measurements are down" verdict and rule are gone; "Maintenance is working" now means strength is holding and check-in scores are up. Readings already logged for the removed measurements stay in `maintenanceLog` untouched; they are just not shown.
+  Body weight is no longer typed in or imported from a CSV. New workflow `.github/workflows/update-weight.yml` runs every two hours, reads the smart-scale Google Sheet via `scripts/fetch-weight.mjs`, and commits `data/weight.json` (date and kg only, one person, one reading per day) when it changes. `insights.js` fetches that file and `BenchmarkData.summarize()` uses it as the body-weight readings; a reading typed in earlier is kept only on days the feed lacks. Needs repository secrets `GOOGLE_SHEETS_KEY` and `WEIGHT_SHEET_ID`. The sheet ID is a secret because the repo is public and the sheet is open to anyone with the link: do not write it in code, docs or commit messages. The key is sent as a header, never in the URL.
 
 - 1.32.0: Maintenance benchmarks dashboard (new Benchmarks tab on the insights page).
   Tracks outcomes rather than inputs: is strength, size, fitness and mobility holding up on a reduced training dose? A verdict card at the top applies fixed rules ("when to act"), then five sections: Strength, Muscle and body composition, Cardiovascular fitness, Mobility and function, and a weekly check-in.

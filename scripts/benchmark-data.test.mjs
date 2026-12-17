@@ -141,33 +141,30 @@ test("reps in reserve are used only when both sides of the comparison have them"
 
 test("measurements compare against the baseline reading in the right direction", () => {
   const log = logWith([
-    ["upperArm", 60, 36.0], ["upperArm", 30, 36.2], ["upperArm", 2, 35.2],
     ["restingHr", 40, 52], ["restingHr", 20, 55], ["restingHr", 3, 56],
-    ["lsit", 35, 20], ["lsit", 5, 24],
-    ["waist", 35, 84], ["waist", 5, 82],
+    ["vo2max", 60, 48], ["vo2max", 30, 48.4], ["vo2max", 2, 45.5],
   ]);
   const summary = (key, baseline = day(45)) =>
     BD.metricSummary(log, BD.METRIC_BY_KEY[key], baseline, NOW);
 
-  // Baseline 36.0: 36.2 is fine, 35.2 is 2.2% down on one reading only.
-  const arm = summary("upperArm");
-  assert.deepEqual([arm.status, arm.baseline.value, arm.latest.value], ["dip", 36, 35.2]);
-  assert.deepEqual(arm.points.map((p) => p.role), ["base", "after", "after"]);
-  // A later baseline uses the last reading on or before it.
-  assert.equal(summary("upperArm", day(10)).baseline.value, 36.2);
-
-  // Resting heart rate: lower is better, and it is up on two readings running.
+  // Resting heart rate: lower is better, and it is 5%+ up on two readings running.
   const rhr = summary("restingHr");
-  assert.deepEqual([rhr.status, Math.round(rhr.change * 1000)], ["down", 77]);
-  assert.equal(summary("lsit").status, "up");
-  // Waist has no good direction; photos have no value at all.
-  assert.deepEqual([summary("waist").status, Math.round(summary("waist").change * 1000)], ["context", -24]);
-  assert.equal(summary("photos").status, "none");
+  assert.deepEqual([rhr.status, rhr.baseline.value, Math.round(rhr.change * 1000)], ["down", 52, 77]);
+  assert.deepEqual(rhr.points.map((p) => p.role), ["base", "after", "after"]);
+  // A later baseline uses the last reading on or before it: 55, then 56.
+  const rebased = summary("restingHr", day(10));
+  assert.deepEqual([rebased.baseline.value, rebased.status], [55, "steady"]);
+
+  // VO2 max: higher is better. 48 -> 48.4 is noise; 45.5 is 5.2% down, once.
+  assert.equal(summary("vo2max").status, "dip");
+  const fitter = logWith([["vo2max", 60, 48], ["vo2max", 2, 50.5]]);
+  assert.equal(BD.metricSummary(fitter, BD.METRIC_BY_KEY.vo2max, day(45), NOW).status, "up");
+  assert.equal(BD.metricSummary(BD.normalizeLog(), BD.METRIC_BY_KEY.vo2max, day(45), NOW).status, "none");
 
   // Due again once the cadence has passed since the last reading.
-  assert.deepEqual([arm.due, arm.daysSince, summary("lsit").due, summary("restingHr").due], [false, 2, false, false]);
-  const later = new Date(NOW.getTime() + 26 * 86400000);
-  assert.equal(BD.metricSummary(log, BD.METRIC_BY_KEY.upperArm, day(45), later).due, true);
+  assert.deepEqual([rhr.due, rhr.daysSince, summary("vo2max").due], [false, 3, false]);
+  const later = new Date(NOW.getTime() + 5 * 86400000);
+  assert.equal(BD.metricSummary(log, BD.METRIC_BY_KEY.restingHr, day(45), later).due, true);
 });
 
 test("body weight is averaged per week before it is compared", () => {
@@ -222,99 +219,121 @@ test("summarize applies the verdict rules and works out what is due", () => {
   const slipping = verdictFor([[15, press(8)], [10, press(8)], [5, press(8)]], baseline);
   assert.deepEqual([slipping.level, slipping.down], ["investigate", ["Dumbbell Chest Press"]]);
 
-  // Thigh down on two measurements running outranks an otherwise steady picture.
-  const thin = logWith([["midThigh", 30, 56], ["midThigh", 14, 54.5], ["midThigh", 2, 54.4]], baseline);
-  assert.deepEqual(
-    [verdictFor([[5, press(10)]], thin).level, verdictFor([[5, press(10)]], thin).muscleDown],
-    ["review", ["Mid-thigh"]],
-  );
-  // Holding strength while mobility improves is the successful outcome.
-  const mobile = logWith([["shoulderFlexion", 30, 150], ["shoulderFlexion", 2, 162]], baseline);
-  const working = verdictFor([[5, press(10)]], mobile);
-  assert.deepEqual([working.level, working.mobilityUp], ["working", ["Overhead shoulder flexion"]]);
+  // Holding strength while the check-in scores improve is the successful outcome.
+  const scores = (n) => ({ energy: n, recovery: n, joints: n, enjoyment: n, motivation: n });
+  const better = BD.normalizeLog(baseline);
+  [[21, 6], [14, 6], [7, 8]].forEach(([offset, n]) => BD.saveCheckin(better, day(offset), scores(n), NOW));
+  const working = verdictFor([[5, press(10)]], better);
+  assert.deepEqual([working.level, working.wellbeing], ["working", "up"]);
+  // Better scores don't outrank slipping strength.
+  assert.equal(verdictFor([[15, press(8)], [10, press(8)], [5, press(8)]], better).level, "investigate");
 
   // Schedule: baseline 9 weeks ago, so the eight-week review is due this week.
   const log = logWith(
-    [["bodyWeight", 2, 74], ["bodyWeight", 1, 74.2], ["bodyWeight", 1, 74.3], ["upperArm", 40, 36], ["waist", 3, 84], ["vo2max", 10, 48]],
+    [["restingHr", 9, 52], ["bodyWeight", 30, 75.5], ["bodyWeight", 20, 75]],
     { settings: { baselineDate: day(58) } },
   );
-  const due = BD.summarize(WD.build({}), log, NOW).due;
-  assert.deepEqual(due.weighIns, { done: 2, target: 3 });
+  const feed = [{ date: day(20), kg: 74.9 }, { date: day(2), kg: 74 }, { date: day(1), kg: 74.2 }, { date: "junk", kg: 1 }];
+  const view = BD.summarize(WD.build({}), log, NOW, feed);
+  // The scale feed is the body weight; a typed-in reading survives only on a day the feed lacks.
   assert.deepEqual(
-    due.groups.map((g) => [g.key, g.state, g.due]),
-    [["body", "due", ["upperArm"]], ["cardio", "ok", []], ["mobility", "new", []]],
+    view.metrics.bodyWeight.entries.map((e) => [e.date, e.value, Boolean(e.feed)]),
+    [[day(30), 75.5, false], [day(20), 74.9, true], [day(2), 74, true], [day(1), 74.2, true]],
   );
-  assert.deepEqual([due.checkin, due.weeksIn, due.reviewDue, due.nextReview], [true, 9, true, day(58 - 112)]);
+  assert.deepEqual(view.due.weighIns, { done: 2, target: 3 });
+  // Only typed-in measurements can be due: resting HR weekly, VO2 max not started.
+  assert.deepEqual(view.due.groups.map((g) => [g.key, g.state, g.due]), [["cardio", "due", ["restingHr"]]]);
+  assert.deepEqual(
+    [view.due.checkin, view.due.weeksIn, view.due.reviewDue, view.due.nextReview],
+    [true, 9, true, day(58 - 112)],
+  );
+  assert.equal(BD.summarize(WD.build({}), log, NOW).metrics.bodyWeight.entries.length, 2, "no feed: the log is used as it is");
+  assert.equal(log.entries.length, 3, "the stored log is never changed by the feed");
 });
 
 test("logs validate input, survive junk and merge across devices", () => {
   const log = BD.normalizeLog({ entries: [{ id: 1 }, null, "x"], checkins: [{ week: "2026-12-14" }], settings: 5 });
   assert.deepEqual([log.entries, log.checkins, log.settings.baselineDate], [[], [], null]);
-  assert.match(BD.addEntry(log, { metric: "upperArm", date: day(0), value: "abc" }, NOW), /number/);
-  assert.match(BD.addEntry(log, { metric: "upperArm", date: day(0), value: 360 }, NOW), /too high/);
-  assert.match(BD.addEntry(log, { metric: "upperArm", date: day(-1), value: 36 }, NOW), /future/);
+  assert.match(BD.addEntry(log, { metric: "restingHr", date: day(0), value: "abc" }, NOW), /number/);
+  assert.match(BD.addEntry(log, { metric: "restingHr", date: day(0), value: 400 }, NOW), /too high/);
+  assert.match(BD.addEntry(log, { metric: "restingHr", date: day(-1), value: 50 }, NOW), /future/);
+  assert.match(BD.addEntry(log, { metric: "upperArm", date: day(0), value: 36 }, NOW), /Unknown/);
   assert.match(BD.updateSettings(log, { baselineDate: day(-1) }, NOW), /future/);
-  assert.equal(BD.addEntry(log, { metric: "photos", date: day(0) }, NOW), null);
-  assert.equal(BD.hasContent(log), true);
+  assert.equal(BD.hasContent(log), false);
 
   // Same starting point on two devices, then each makes its own changes.
-  const start = logWith([["upperArm", 30, 36], ["waist", 30, 84]]);
-  const [arm, waist] = start.entries;
+  const start = logWith([["restingHr", 30, 52], ["vo2max", 30, 48]]);
+  const [rhr, vo2] = start.entries;
   const phone = BD.normalizeLog(start);
   const laptop = BD.normalizeLog(start);
   const t = (minutes) => new Date(NOW.getTime() + minutes * 60000);
-  BD.removeEntry(phone, arm.id, t(1));
-  BD.addEntry(phone, { metric: "lsit", date: day(0), value: 20 }, t(2));
+  BD.removeEntry(phone, rhr.id, t(1));
+  BD.addEntry(phone, { metric: "vo2max", date: day(0), value: 49 }, t(2));
   BD.updateSettings(phone, { baselineDate: day(7) }, t(3));
-  BD.addEntry(laptop, { metric: "balance", date: day(0), value: 45 }, t(4));
+  BD.addEntry(laptop, { metric: "restingHr", date: day(0), value: 51 }, t(4));
   BD.updateSettings(laptop, { baselineDate: day(3), strength: { push: "bench" } }, t(5));
   BD.saveCheckin(laptop, day(0), { energy: 7, recovery: 7, joints: 7, enjoyment: 7, motivation: 7 }, t(6));
 
   for (const merged of [BD.mergeLogs(phone, laptop), BD.mergeLogs(laptop, phone)]) {
-    assert.deepEqual(merged.entries.filter((e) => !e.deleted).map((e) => e.metric).sort(), ["balance", "lsit", "waist"]);
-    assert.equal(merged.entries.find((e) => e.id === arm.id).deleted, true, "a removed reading stays removed");
+    assert.deepEqual(
+      merged.entries.filter((e) => !e.deleted).map((e) => [e.metric, e.value]).sort(),
+      [["restingHr", 51], ["vo2max", 48], ["vo2max", 49]],
+    );
+    assert.equal(merged.entries.find((e) => e.id === rhr.id).deleted, true, "a removed reading stays removed");
     assert.deepEqual([merged.settings.baselineDate, merged.settings.strength.push, merged.checkins.length], [day(3), "bench", 1]);
-    assert.equal(BD.metricSummary(merged, BD.METRIC_BY_KEY.upperArm, day(0), NOW).status, "none");
   }
-  assert.deepEqual(BD.mergeLogs(null, start).entries.map((e) => e.id), [arm.id, waist.id]);
-  // Readings for a metric this version doesn't know are kept, not dropped.
-  assert.equal(BD.normalizeLog({ entries: [{ id: "z", metric: "futureMetric", date: day(0), value: 1 }] }).entries.length, 1);
+  assert.deepEqual(BD.mergeLogs(null, start).entries.map((e) => e.id), [rhr.id, vo2.id]);
+  // Readings for a measurement this version doesn't show (arm, thigh and so
+  // on from 1.32.0) are kept in the log, not dropped.
+  assert.equal(BD.normalizeLog({ entries: [{ id: "z", metric: "upperArm", date: day(0), value: 36 }] }).entries.length, 1);
 });
 
-test("smart-scale CSV exports become kg readings, one per morning", () => {
-  const csv =
-    "\uFEFFTime,Family Members,WEIGHT (lbs),BMI,BODY FAT %,MUSCLE MASS (lbs),MUSCLE MASS %,SKELETAL MUSCLE MASS (lbs)\r\n" +
-    "2026-03-14 19:40:00,me,166.00,24.3,23.0,121.00,0.0,65.9\r\n" +
-    "2026-03-14 06:17:25,me,164.46,24.3,23.0,120.37,0.0,65.9\r\n" +
-    "2026-03-12 07:31:39,me,165.35,24.3,23.0,0,0.0,65.9\r\n" +
-    "not a date,me,1,1,1,1,1,1\r\n";
-  const readings = BD.parseScaleCsv(csv);
-  assert.deepEqual(readings, [
-    { metric: "bodyWeight", date: "2026-03-12", value: 75 },
-    { metric: "bodyWeight", date: "2026-03-14", value: 74.6 },
-    { metric: "muscleMass", date: "2026-03-14", value: 54.6 },
-  ]);
-  assert.deepEqual(BD.parseScaleCsv("Date,Weight (kg)\n2026-03-12,75.2\n"), [
-    { metric: "bodyWeight", date: "2026-03-12", value: 75.2 },
-  ]);
-  assert.throws(() => BD.parseScaleCsv("a,b\n1,2\n"), /date and weight columns/);
+test("smart-scale rows become one kg reading per morning, for one person", () => {
+  const header = ["Time", "Family Members", "WEIGHT (lbs)", "BMI", "BODY FAT %"];
+  // A real date cell arrives from the Sheets API as a serial number.
+  const serial = (Date.UTC(2026, 2, 15) - Date.UTC(1899, 11, 30)) / 86400000 + 0.27;
+  const rows = [
+    header,
+    ["2026-03-14 19:40:00", "me", "166.00", "24.3", "23"],
+    ["2026-03-14 06:17:25", "me", "164.46", "24.3", "23"],
+    ["2026-03-12 07:31:39", "me", 165.35],
+    [serial, "me", 165.35],
+    ["not a date", "me", "165"],
+    ["2026-03-10 07:00:00", "me"],
+    ["2026-03-09 07:00:00", "me", "16.5"],
+    [],
+  ];
+  assert.deepEqual(BD.parseScaleRows(rows), {
+    readings: [
+      { date: "2026-03-12", kg: 75 },
+      { date: "2026-03-14", kg: 74.6 },
+      { date: "2026-03-15", kg: 75 },
+    ],
+    skipped: 3,
+  });
+  assert.deepEqual(BD.parseScaleRows([["Date", "Weight (kg)"], ["2026-03-12", 75.2]]), {
+    readings: [{ date: "2026-03-12", kg: 75.2 }],
+    skipped: 0,
+  });
+  assert.throws(() => BD.parseScaleRows([["a", "b"], [1, 2]]), /date and weight columns/);
+  assert.throws(() => BD.parseScaleRows([header]), /no readings/);
+  assert.deepEqual(BD.parseCsv('\uFEFFTime,"WEIGHT, lbs"\r\n2026-03-12,"1,5"\r\n\r\n'), [["Time", "WEIGHT, lbs"], ["2026-03-12", "1,5"]]);
 
-  // A household scale exports everyone together: never blend two people.
-  const shared =
-    "Time,Family Members,WEIGHT (lbs)\n2026-03-14 06:00:00,alex,165.35\n2026-03-14 06:05:00,sam,132.28\n" +
-    "2026-03-13 06:00:00,alex,165.35\n2026-03-12 06:05:00,sam,132.28\n2026-03-11 06:05:00,sam,132.28\n";
+  // A household scale records everyone together: never blend two people.
+  const shared = [
+    ["Time", "Family Members", "WEIGHT (lbs)"],
+    ["2026-03-14 06:00:00", "alex", 165.35], ["2026-03-14 06:05:00", "sam", 132.28],
+    ["2026-03-13 06:00:00", "alex", 165.35], ["2026-03-12 06:05:00", "sam", 132.28],
+    ["2026-03-11 06:05:00", "sam", 132.28],
+  ];
   assert.deepEqual(BD.scaleMembers(shared), [{ name: "sam", readings: 3 }, { name: "alex", readings: 2 }]);
-  assert.throws(() => BD.parseScaleCsv(shared), (error) => error.members.length === 2 && /2 people/.test(error.message));
-  assert.throws(() => BD.parseScaleCsv(shared, "someone else"), /2 people/);
-  assert.deepEqual(BD.parseScaleCsv(shared, "alex"), [
-    { metric: "bodyWeight", date: "2026-03-13", value: 75 },
-    { metric: "bodyWeight", date: "2026-03-14", value: 75 },
+  assert.throws(() => BD.parseScaleRows(shared), (error) => error.members.length === 2 && /2 people/.test(error.message));
+  assert.throws(() => BD.parseScaleRows(shared, "someone else"), /2 people/);
+  assert.deepEqual(BD.parseScaleRows(shared, "alex").readings, [
+    { date: "2026-03-13", kg: 75 },
+    { date: "2026-03-14", kg: 75 },
   ]);
-  assert.deepEqual(BD.scaleMembers("Date,Weight (kg)\n2026-03-12,75.2\n"), []);
-
-  const log = logWith([["bodyWeight", 0, 74]]);
-  assert.deepEqual(BD.importReadings(log, readings, NOW), { bodyWeight: 2, muscleMass: 1 });
-  assert.deepEqual(BD.importReadings(log, readings, NOW), {}, "importing the same file twice adds nothing");
+  assert.deepEqual(BD.scaleMembers([["Date", "Weight (kg)"], ["2026-03-12", 75.2]]), []);
 });
 
 test("the workout connector carries reps in reserve and the benchmark log", () => {
@@ -348,31 +367,31 @@ test("the tracker carries the benchmark log through Drive merge, pull and backup
   const stored = () => JSON.parse(storage.get("maintenanceLog"));
   const live = () => stored().entries.filter((e) => !e.deleted).map((e) => e.metric).sort();
 
-  const phone = logWith([["upperArm", 30, 36], ["waist", 30, 84]]);
+  const phone = logWith([["restingHr", 30, 52], ["vo2max", 30, 48]]);
   storage.set("maintenanceLog", JSON.stringify(phone));
-  // The laptop started from the same data, removed the waist reading and added more.
+  // The laptop started from the same data, removed the VO2 max reading and added more.
   const laptop = BD.normalizeLog(phone);
   const later = new Date(NOW.getTime() + 60000);
   BD.removeEntry(laptop, phone.entries[1].id, later);
-  BD.addEntry(laptop, { metric: "lsit", date: day(0), value: 20 }, later);
+  BD.addEntry(laptop, { metric: "bodyWeight", date: day(0), value: 74 }, later);
   BD.saveCheckin(laptop, day(0), { energy: 7, recovery: 7, joints: 7, enjoyment: 7, motivation: 7 }, later);
 
   assert.deepEqual(tracker._buildSyncPayload().data.maintenanceLog.entries.length, 2);
   const merged = tracker._mergePayload({ data: { maintenanceLog: laptop } });
   tracker._applySyncPayload(merged);
-  assert.deepEqual(live(), ["lsit", "upperArm"]);
+  assert.deepEqual(live(), ["bodyWeight", "restingHr"]);
   assert.equal(stored().checkins.length, 1);
 
   // A Drive file or backup written before 1.32.0 has no log: keep this device's.
   tracker._applySyncPayload({ data: { workouts: [] } });
-  assert.deepEqual(live(), ["lsit", "upperArm"]);
+  assert.deepEqual(live(), ["bodyWeight", "restingHr"]);
   assert.equal(tracker._mergePayload({ data: {} }).data.maintenanceLog.entries.length, 3);
   assert.equal(tracker._mergeMaintenanceLog(undefined), false);
 
   // Importing a backup merges rather than replaces.
-  const backup = logWith([["balance", 3, 40]]);
+  const backup = logWith([["vo2max", 3, 47]]);
   assert.equal(tracker._mergeMaintenanceLog(backup), true);
-  assert.deepEqual(live(), ["balance", "lsit", "upperArm"]);
+  assert.deepEqual(live(), ["bodyWeight", "restingHr", "vo2max"]);
   assert.ok(storage.get("driveLastLocalChange"), "flagged for the next Drive push");
 
   // A benchmark exercise is recognised before it has ever been logged.

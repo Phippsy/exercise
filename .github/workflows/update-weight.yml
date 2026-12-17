@@ -1,0 +1,52 @@
+name: Update weight data
+
+# Copies body-weight readings from the smart-scale Google Sheet into
+# data/weight.json, which the Benchmarks tab loads. Commits only when there
+# is a new reading.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   GOOGLE_SHEETS_KEY  read-only Google Sheets API key
+#   WEIGHT_SHEET_ID    the spreadsheet ID
+
+on:
+  schedule:
+    - cron: "23 */2 * * *" # every two hours
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-weight
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch readings from the sheet
+        env:
+          GOOGLE_SHEETS_KEY: ${{ secrets.GOOGLE_SHEETS_KEY }}
+          WEIGHT_SHEET_ID: ${{ secrets.WEIGHT_SHEET_ID }}
+          WEIGHT_MEMBER: donal
+        run: node scripts/fetch-weight.mjs
+
+      - name: Commit new readings
+        run: |
+          if git diff --quiet -- data/weight.json; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/weight.json
+          git commit -m "Update weight data"
+          git pull --rebase
+          git push

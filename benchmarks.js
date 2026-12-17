@@ -12,35 +12,21 @@ window.BenchmarksTab = function (ui) {
   const open = new Set(); // expanded rows, kept across re-renders
   let draft = null; // check-in sliders moved but not yet saved
   let notice = null; // { key, text, error } shown beside the control just used
-  let pendingScale = null; // { text, members } while choosing whose readings to import
   let view = null; // latest BD.summarize() result
   let log = null;
 
-  // Whose readings to take from a shared scale export. Kept on this device only.
-  const SCALE_MEMBER_KEY = "benchmarkScaleMember";
   const editable = () => state.source.type === "local";
   const today = () => BD.dayKey(new Date());
   const dayTs = (key) => BD.parseDayKey(key).getTime();
 
   // ---------- formatting ----------
 
-  const fmtPace = (seconds) =>
-    `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
+  const fmtValue = (metric, value, withUnit = true) =>
+    withUnit ? `${fmtNum(value)} ${metric.unit}` : fmtNum(value);
 
-  function fmtValue(metric, value, withUnit = true) {
-    if (metric.kind === "pace") return `${fmtPace(value)}${withUnit ? " /km" : ""}`;
-    const number = fmtNum(value);
-    if (!withUnit) return number;
-    return /^[°/]/.test(metric.unit) ? `${number}${metric.unit}` : `${number} ${metric.unit}`;
-  }
-
-  // NaN when the text isn't a usable value.
-  function parseValue(metric, text) {
+  // NaN when the text isn't a number. Accepts a decimal comma.
+  function parseValue(text) {
     const input = String(text).trim();
-    if (metric.kind === "pace") {
-      const match = /^(\d{1,2}):([0-5]\d)$/.exec(input);
-      return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
-    }
     return input === "" ? NaN : Number(input.replace(",", "."));
   }
 
@@ -186,10 +172,12 @@ window.BenchmarksTab = function (ui) {
       } else if (kind === "metric") {
         const summary = view.metrics[key];
         const metric = summary.metric;
-        const threshold = metric.threshold || 0.05;
+        const threshold = BD.METRIC_THRESHOLD;
+        // As with lifts: only the last few readings before the baseline.
+        const firstBase = summary.points.findIndex((p) => p.role !== "before");
         drawTrend(
           el,
-          summary.points.map((p) => ({
+          summary.points.slice(Math.max(0, firstBase - 8)).map((p) => ({
             ts: p.ts,
             value: p.value,
             role: p.role,
@@ -236,7 +224,6 @@ window.BenchmarksTab = function (ui) {
     steady: ["up", "Holding steady"],
     working: ["up", "Maintenance is working"],
     investigate: ["down", "Strength is slipping"],
-    review: ["down", "Muscle measurements are down"],
   };
 
   function verdictDetail(v) {
@@ -244,10 +231,6 @@ window.BenchmarksTab = function (ui) {
     if (v.level === "investigate") {
       lines.push(
         `${joinNames(v.down)} ${v.down.length === 1 ? "is" : "are"} down 5% or more on three sessions running. Look at recovery, nutrition and training dose.`,
-      );
-    } else if (v.level === "review") {
-      lines.push(
-        `${joinNames(v.muscleDown)} ${v.muscleDown.length === 1 ? "is" : "are"} below baseline on the last two measurements. Review training and nutrition.`,
       );
     } else if (v.level === "collecting") {
       lines.push(
@@ -257,13 +240,11 @@ window.BenchmarksTab = function (ui) {
       );
     } else {
       const holding = `Strength is holding on ${v.tracked} of ${plural(v.assigned, "benchmark")}`;
-      if (v.level === "working") {
-        const gains = [v.wellbeing === "up" ? "your check-in scores are up" : "", v.mobilityUp.length ? `${joinNames(v.mobilityUp).toLowerCase()} has improved` : ""].filter(Boolean);
-        lines.push(`${holding}, and ${gains.join(" and ")}.`);
-      } else lines.push(`${holding}. Carry on as you are.`);
-    }
-    if (v.level === "investigate" && v.muscleDown.length) {
-      lines.push(`${joinNames(v.muscleDown)} ${v.muscleDown.length === 1 ? "is" : "are"} also below baseline on the last two measurements.`);
+      lines.push(
+        v.level === "working"
+          ? `${holding}, and your check-in scores are up.`
+          : `${holding}. Carry on as you are.`,
+      );
     }
     if (v.weak.length) {
       lines.push(`${joinNames(v.weak)} had a low session recently. Ignore it unless it repeats.`);
@@ -280,7 +261,7 @@ window.BenchmarksTab = function (ui) {
     if (due.reviewDue) chips.push(chip("8-week review due this week", "rules"));
     if (due.checkin) chips.push(chip("Weekly check-in", "checkin"));
     if (due.weighIns.done < due.weighIns.target) {
-      chips.push(chip(`${due.weighIns.done} of ${due.weighIns.target} weigh-ins this week`, "body:bodyWeight"));
+      chips.push(chip(`${due.weighIns.done} of ${due.weighIns.target} weigh-ins this week`, "weight:bodyWeight"));
     }
     due.groups.forEach((group) => {
       if (group.state === "new") chips.push(chip(`Set a baseline: ${group.label.toLowerCase()}`, group.key));
@@ -444,9 +425,9 @@ window.BenchmarksTab = function (ui) {
   // ---------- measurements ----------
 
   function metricStatus(summary) {
-    if (!summary.entries.length) return summary.metric.optional ? ["Optional", "flat"] : ["Not started", "flat"];
-    if (summary.due) return ["Due", "warn"];
-    if (summary.metric.kind === "done") return ["Up to date", "up"];
+    const { metric } = summary;
+    if (!summary.entries.length) return [metric.auto ? "No data yet" : "Not started", "flat"];
+    if (summary.due) return [metric.auto ? "No recent reading" : "Due", "warn"];
     if (summary.status === "down") return ["Down twice running", "down"];
     if (summary.status === "dip") return ["Dipped", "warn"];
     if (summary.status === "up") return ["Improved", "up"];
@@ -456,34 +437,22 @@ window.BenchmarksTab = function (ui) {
 
   function metricDelta(summary) {
     if (summary.change == null) return "";
-    const metric = summary.metric;
     const diff = summary.latest.value - summary.baseline.value;
     const sign = diff > 0 ? "+" : diff < 0 ? "−" : "";
-    // "+1" reads better than "+1/5" for a score.
-    const amount = fmtValue(metric, Math.abs(diff), metric.kind !== "score");
-    return `<span class="bm-delta">${sign}${amount}</span>`;
+    return `<span class="bm-delta">${sign}${fmtValue(summary.metric, Math.abs(diff))}</span>`;
   }
 
   function entryForm(metric) {
-    const key = `m-${metric.key}`;
-    if (metric.kind === "done") {
-      return `<form class="bm-form" data-bm-form="entry" data-metric="${metric.key}">
-        <input type="hidden" name="date" value="${today()}" />
-        <button type="submit" class="btn-secondary">Mark as taken today</button>
-        ${noticeFor(key)}
-      </form>`;
-    }
-    const placeholder = metric.kind === "pace" ? "5:45" : metric.kind === "score" ? "1 to 5" : metric.unit;
     return `
       <form class="bm-form" data-bm-form="entry" data-metric="${metric.key}" novalidate>
         <label class="bm-field"><span>Date</span>
           <input type="date" name="date" value="${today()}" max="${today()}" required /></label>
-        <label class="bm-field"><span>${metric.kind === "pace" ? "Pace (min:sec per km)" : `${metric.label} (${metric.unit.replace(/^\//, "out of ")})`}</span>
-          <input type="text" name="value" inputmode="${metric.kind === "pace" ? "text" : "decimal"}" autocomplete="off" placeholder="${placeholder}" required /></label>
+        <label class="bm-field"><span>${metric.label} (${metric.unit})</span>
+          <input type="text" name="value" inputmode="decimal" autocomplete="off" placeholder="${metric.unit}" required /></label>
         <label class="bm-field bm-field-wide"><span>Note (optional)</span>
           <input type="text" name="note" maxlength="140" autocomplete="off" /></label>
         <button type="submit" class="btn-primary">Add</button>
-        ${noticeFor(key)}
+        ${noticeFor(`m-${metric.key}`)}
       </form>`;
   }
 
@@ -492,10 +461,8 @@ window.BenchmarksTab = function (ui) {
     const id = `m-${metric.key}`;
     const status = metricStatus(summary);
     const last = summary.entries[summary.entries.length - 1];
-    let meta = metric.cadence;
-    if (metric.kind === "done" && last) {
-      meta = `Last taken ${fmtDate(dayTs(last.date))} · ${relDay(dayTs(last.date))}`;
-    } else if (summary.latest) {
+    let meta = metric.auto ? "Waiting for the first reading from your smart scale" : metric.cadence;
+    if (summary.latest) {
       meta = metric.weekly
         ? `${fmtValue(metric, summary.latest.value)} average · week of ${fmtDate(summary.latest.ts)} · ${plural(summary.latest.count, "weigh-in")}`
         : `${fmtValue(metric, summary.latest.value)} · ${relDay(dayTs(last.date))}`;
@@ -521,15 +488,20 @@ window.BenchmarksTab = function (ui) {
               ? `<p class="ins-note">Baseline ${fmtValue(metric, summary.baseline.value)}, ${metric.weekly ? `week of ${fmtDate(summary.baseline.ts)}` : fmtDate(summary.baseline.ts)}.</p>`
               : ""
           }
-          ${editable() ? entryForm(metric) : ""}
+          ${editable() && !metric.auto ? entryForm(metric) : ""}
           ${
             entries.length
               ? `<ul class="bm-list">${entries
                   .map(
                     (e) => `<li>
                       <span class="bm-list-date">${fmtDate(dayTs(e.date), { weekday: true })}</span>
-                      <span class="bm-list-value">${metric.kind === "done" ? "Taken" : fmtValue(metric, e.value)}${e.note ? `<small>${esc(e.note)}</small>` : ""}</span>
-                      ${editable() ? `<button type="button" class="bm-remove" data-bm-action="remove" data-id="${esc(e.id)}" data-metric="${metric.key}" aria-label="Remove the ${fmtDate(dayTs(e.date))} reading">Remove</button>` : ""}
+                      <span class="bm-list-value">${fmtValue(metric, e.value)}${e.note ? `<small>${esc(e.note)}</small>` : ""}</span>
+                      ${
+                        // Readings from the scale feed can't be removed here; ones typed in can.
+                        editable() && !e.feed
+                          ? `<button type="button" class="bm-remove" data-bm-action="remove" data-id="${esc(e.id)}" data-metric="${metric.key}" aria-label="Remove the ${fmtDate(dayTs(e.date))} reading">Remove</button>`
+                          : ""
+                      }
                     </li>`,
                   )
                   .join("")}</ul>${summary.entries.length > 8 ? `<p class="ins-note">Showing the latest 8 of ${fmtInt(summary.entries.length)} readings.</p>` : ""}`
@@ -540,40 +512,17 @@ window.BenchmarksTab = function (ui) {
   }
 
   const GROUP_INTROS = {
-    body: "Strength can hold while size slips, so measure both. Read these together, not one at a time.",
-    cardio: "From your watch and one familiar, comfortable run. No racing needed.",
-    mobility: "Every four weeks. Add a note on quality; photos and video show what numbers miss.",
+    weight: "From your smart scale, averaged per week. Context for the strength numbers, not a target.",
+    cardio: "From your watch. Read the trend, not a single figure.",
   };
 
   function groupCard(group) {
-    const rows = BD.METRICS.filter((metric) => metric.group === group.key)
-      .map((metric) => metricRow(view.metrics[metric.key]))
-      .join("");
-    const scaleImport =
-      group.key === "body" && editable()
-        ? `<div class="bm-import">
-            <button type="button" class="btn-secondary" data-bm-action="import-scale">Import smart-scale CSV</button>
-            <input type="file" id="bmScaleFile" accept=".csv,text/csv" hidden />
-            <span class="ins-note">Adds body weight and muscle mass from a scale app's export.</span>
-            ${
-              pendingScale
-                ? `<div class="bm-members"><p>That file has readings for ${pendingScale.members.length} people. Whose are yours?</p>
-                    ${pendingScale.members
-                      .map(
-                        (member, index) =>
-                          `<button type="button" class="btn-secondary" data-bm-action="scale-member" data-index="${index}">${esc(member.name)} <small>${plural(member.readings, "reading")}</small></button>`,
-                      )
-                      .join("")}</div>`
-                : ""
-            }
-            ${noticeFor("import")}
-          </div>`
-        : "";
     return `
       <section class="ins-card" id="bm-${group.key}">
         <div class="ins-card-head"><div><h2>${group.label}</h2><p>${GROUP_INTROS[group.key]}</p></div></div>
-        ${rows}
-        ${scaleImport}
+        ${BD.METRICS.filter((metric) => metric.group === group.key)
+          .map((metric) => metricRow(view.metrics[metric.key]))
+          .join("")}
       </section>`;
   }
 
@@ -640,8 +589,7 @@ window.BenchmarksTab = function (ui) {
       ["Strength broadly stable", "Continue", holding],
       ["One unusually weak session", "Ignore in isolation", v.weak.length > 0],
       ["Strength down by around 5 to 10% across three comparable sessions", "Investigate recovery, nutrition and training dose", v.down.length > 0],
-      ["Persistent decline in muscle measurements", "Review training and nutrition", v.muscleDown.length > 0],
-      ["Stable strength with improved energy and mobility", "A successful maintenance phase", v.level === "working"],
+      ["Stable strength with improved check-in scores", "A successful maintenance phase", v.level === "working"],
     ];
     return `
       <section class="ins-card" id="bm-rules">
@@ -659,7 +607,7 @@ window.BenchmarksTab = function (ui) {
             )
             .join("")}
         </ul>
-        <p class="ins-note">These thresholds are practical guidelines, not established cut-offs. Nothing here needs a maximal test: stop your sets with reps in reserve. If you have symptoms such as chest discomfort or unusual breathlessness, get medical advice before strenuous tests or inversions.</p>
+        <p class="ins-note">These thresholds are practical guidelines, not established cut-offs. Nothing here needs a maximal test: stop your sets with reps in reserve. If you have symptoms such as chest discomfort or unusual breathlessness, get medical advice before strenuous training.</p>
       </section>`;
   }
 
@@ -684,7 +632,7 @@ window.BenchmarksTab = function (ui) {
         persist();
       }
     }
-    view = BD.summarize(state.ds, log, new Date());
+    view = BD.summarize(state.ds, log, new Date(), state.weight);
     main.innerHTML =
       headerCard() +
       strengthCard() +
@@ -712,10 +660,7 @@ window.BenchmarksTab = function (ui) {
     const metric = BD.METRIC_BY_KEY[form.dataset.metric];
     const key = `m-${metric.key}`;
     const data = new FormData(form);
-    const value = metric.kind === "done" ? 1 : parseValue(metric, data.get("value"));
-    if (metric.kind === "pace" && Number.isNaN(value)) {
-      return finish(key, "Enter the pace as minutes:seconds, for example 5:45.", true);
-    }
+    const value = parseValue(data.get("value"));
     const problem = BD.addEntry(log, {
       metric: metric.key,
       date: data.get("date"),
@@ -725,7 +670,7 @@ window.BenchmarksTab = function (ui) {
     if (problem) return finish(key, problem, true);
     persist();
     open.add(key);
-    return finish(key, metric.kind === "done" ? "Marked as taken." : `Added ${fmtValue(metric, value)}.`);
+    return finish(key, `Added ${fmtValue(metric, value)}.`);
   }
 
   function submitCheckin(form) {
@@ -768,27 +713,6 @@ window.BenchmarksTab = function (ui) {
     }
   }
 
-  // `member` is only needed when the file holds several people's readings.
-  function importScale(text, member) {
-    try {
-      const remembered = localStorage.getItem(SCALE_MEMBER_KEY) || undefined;
-      const added = BD.importReadings(log, BD.parseScaleCsv(text, member || remembered));
-      pendingScale = null;
-      if (member) localStorage.setItem(SCALE_MEMBER_KEY, member);
-      const weights = added.bodyWeight || 0;
-      const muscle = added.muscleMass || 0;
-      if (!weights && !muscle) return finish("import", "No new readings in that file.");
-      persist();
-      return finish(
-        "import",
-        `Added ${plural(weights, "weight reading")}${muscle ? ` and ${plural(muscle, "muscle-mass reading")}` : ""}.`,
-      );
-    } catch (error) {
-      pendingScale = error.members ? { text, members: error.members } : null;
-      return finish("import", error.members ? "" : error.message, true);
-    }
-  }
-
   function goTo(target) {
     const [section, metricKey] = target.split(":");
     if (metricKey) open.add(`m-${metricKey}`);
@@ -817,10 +741,6 @@ window.BenchmarksTab = function (ui) {
     const action = button.dataset.bmAction;
     if (action === "goto") goTo(button.dataset.target);
     else if (action === "copy-checkin") copyCheckin();
-    else if (action === "import-scale") main.querySelector("#bmScaleFile").click();
-    else if (action === "scale-member") {
-      importScale(pendingScale.text, pendingScale.members[Number(button.dataset.index)].name);
-    }
     else if (action === "remove" && window.confirm("Remove this reading?")) {
       BD.removeEntry(log, button.dataset.id);
       persist();
@@ -834,13 +754,6 @@ window.BenchmarksTab = function (ui) {
     slider.parentElement.querySelector("output").textContent = slider.value;
     draft = currentScores(slider.form);
     main.querySelector("#bmOverall").textContent = BD.overallOf(draft).toFixed(1);
-  });
-
-  main.addEventListener("change", (event) => {
-    if (event.target.id !== "bmScaleFile") return;
-    const [file] = event.target.files;
-    event.target.value = "";
-    if (file) file.text().then((text) => importScale(text));
   });
 
   // `toggle` doesn't bubble, so listen in the capture phase.

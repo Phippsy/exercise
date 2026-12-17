@@ -1,21 +1,22 @@
 /*
- * Maintenance benchmarks: tracks outcomes (is strength, size, fitness and
- * mobility holding up?) alongside the workout log, which tracks inputs.
+ * Maintenance benchmarks: tracks outcomes (is strength, body weight and
+ * fitness holding up?) alongside the workout log, which tracks inputs.
  *
  * No DOM access, so it runs in the browser (as `window.BenchmarkData`) and in
  * Node (`require("./benchmark-data.js")`). Strength benchmarks are read from a
- * WorkoutData dataset; everything else lives in one log object stored under
- * STORAGE_KEY:
+ * WorkoutData dataset. Body weight comes from the smart-scale feed in
+ * data/weight.json (written by scripts/fetch-weight.mjs). Everything else
+ * lives in one log object stored under STORAGE_KEY:
  *
  *   { version, settings: { baselineDate, strength: { slot: exerciseKey } },
  *     entries:  [{ id, metric, date, value, note, updatedAt, deleted? }],
  *     checkins: [{ week, scores: { energy, ... }, updatedAt }] }
  *
  * Log:    readLog(), writeLog(), normalizeLog(), mergeLogs(), addEntry(),
- *         removeEntry(), saveCheckin(), updateSettings(), importReadings()
+ *         removeEntry(), saveCheckin(), updateSettings()
  * Views:  summarize() and its parts: resolveStrength(), strengthBenchmark(),
  *         metricSummary(), checkinSummary(), dueItems(), verdict()
- * Import: parseScaleCsv()
+ * Scale:  parseCsv(), scaleMembers(), parseScaleRows(), withWeightFeed()
  */
 (function (root, factory) {
   const api = factory();
@@ -32,6 +33,8 @@
   const STRENGTH_THRESHOLD = 0.05;
   const STREAK_SESSIONS = 3;
   const BASELINE_SESSIONS = 3;
+  // Share of the baseline that counts as a real change in a measurement.
+  const METRIC_THRESHOLD = 0.05;
   // Warm-up sets are lighter than this share of the session's heaviest set.
   const WORKING_SET_RATIO = 0.85;
   const WEIGH_INS_PER_WEEK = 3;
@@ -74,96 +77,27 @@
   ];
 
   const GROUPS = [
-    { key: "body", label: "Muscle and body composition" },
+    { key: "weight", label: "Body weight" },
     { key: "cardio", label: "Cardiovascular fitness" },
-    { key: "mobility", label: "Mobility and function" },
   ];
 
   // `better` says which direction is good; null means context only.
-  // `threshold` is the share of the baseline that counts as a real change.
+  // `auto` metrics are fed from the smart-scale feed, not typed in.
   const METRICS = [
     {
-      key: "bodyWeight", cadence: "3 mornings a week", group: "body", label: "Body weight", unit: "kg",
-      better: null, weekly: true, cadenceDays: 7, min: 30, max: 250, step: 0.1,
-      hint: "Three mornings a week, before eating. The weekly average is what counts.",
+      key: "bodyWeight", cadence: "3 mornings a week", group: "weight", label: "Body weight",
+      unit: "kg", better: null, weekly: true, auto: true, cadenceDays: 7, min: 30, max: 250,
+      hint: "Updated automatically from your smart scale. The weekly average is what counts.",
     },
     {
-      key: "upperArm", cadence: "Monthly", group: "body", label: "Upper arm", unit: "cm",
-      better: "higher", threshold: 0.02, muscle: true, cadenceDays: 28,
-      min: 15, max: 70, step: 0.1,
-      hint: "Relaxed, at the midpoint between shoulder and elbow. Same arm each time.",
-    },
-    {
-      key: "midThigh", cadence: "Monthly", group: "body", label: "Mid-thigh", unit: "cm",
-      better: "higher", threshold: 0.02, muscle: true, cadenceDays: 28,
-      min: 25, max: 100, step: 0.1,
-      hint: "Standing, midway between hip crease and kneecap. Same leg each time.",
-    },
-    {
-      key: "waist", cadence: "Monthly", group: "body", label: "Waist", unit: "cm",
-      better: null, cadenceDays: 28, min: 40, max: 200, step: 0.1,
-      hint: "At the navel, relaxed, after breathing out. Context for the other measurements.",
-    },
-    {
-      key: "muscleMass", cadence: "Optional", group: "body", label: "Scale muscle mass", unit: "kg",
-      better: "higher", optional: true, cadenceDays: 28, min: 10, max: 150, step: 0.1,
-      hint: "Smart-scale estimate. A rough long-term trend only.",
-    },
-    {
-      key: "photos", cadence: "Every 4 to 8 weeks", group: "body", label: "Progress photos", kind: "done",
-      better: null, cadenceDays: 42,
-      hint: "Front, side and rear, same light and distance, every 4 to 8 weeks.",
-    },
-    {
-      key: "restingHr", cadence: "Weekly", group: "cardio", label: "Resting heart rate", unit: "bpm",
-      better: "lower", cadenceDays: 7, min: 25, max: 130, step: 1,
+      key: "restingHr", cadence: "Weekly", group: "cardio", label: "Resting heart rate",
+      unit: "bpm", better: "lower", cadenceDays: 7, min: 25, max: 130,
       hint: "Weekly average from your watch.",
     },
     {
-      key: "vo2max", cadence: "Monthly", group: "cardio", label: "Estimated VO₂ max", unit: "ml/kg/min",
-      better: "higher", cadenceDays: 28, min: 10, max: 95, step: 0.1,
+      key: "vo2max", cadence: "Monthly", group: "cardio", label: "Estimated VO₂ max",
+      unit: "ml/kg/min", better: "higher", cadenceDays: 28, min: 10, max: 95,
       hint: "Monthly, from your watch. Read the trend, not the single figure.",
-    },
-    {
-      key: "runHr", cadence: "Every 2 to 4 weeks", group: "cardio", label: "Heart rate at a familiar pace", unit: "bpm",
-      better: "lower", cadenceDays: 28, min: 60, max: 220, step: 1,
-      hint: "Average heart rate on the same comfortable route at your usual pace.",
-    },
-    {
-      key: "runPace", cadence: "Every 2 to 4 weeks", group: "cardio", label: "Pace at a familiar heart rate",
-      unit: "/km", kind: "pace", better: "lower", cadenceDays: 28, min: 150, max: 900,
-      hint: "Minutes:seconds per km on the same route at a steady, easy heart rate.",
-    },
-    {
-      key: "shoulderFlexion", cadence: "Every 4 weeks", group: "mobility", label: "Overhead shoulder flexion",
-      unit: "°", better: "higher", cadenceDays: 28, min: 60, max: 200, step: 1,
-      hint: "Arm overhead, angle from a side-on photo. Ribs down, no arching.",
-    },
-    {
-      key: "deepSquat", cadence: "Every 4 weeks", group: "mobility", label: "Deep squat", unit: "/5",
-      kind: "score", better: "higher", threshold: 0.2, cadenceDays: 28,
-      min: 1, max: 5, step: 1,
-      hint: "Score depth, comfort and control together: 1 is restricted, 5 is deep and easy.",
-    },
-    {
-      key: "balance", cadence: "Every 4 weeks", group: "mobility", label: "Single-leg balance", unit: "s",
-      better: "higher", cadenceDays: 28, min: 1, max: 600, step: 1,
-      hint: "Controlled time on one leg. Same leg and same eyes-open or closed rule each time.",
-    },
-    {
-      key: "pincha", cadence: "Every 4 weeks", group: "mobility", label: "Pincha hold", unit: "s",
-      better: "higher", cadenceDays: 28, min: 1, max: 600, step: 1,
-      hint: "Unsupported hold. Note the quality (line, exit) alongside the time.",
-    },
-    {
-      key: "handstand", cadence: "Every 4 weeks", group: "mobility", label: "Handstand hold", unit: "s",
-      better: "higher", cadenceDays: 28, min: 1, max: 600, step: 1,
-      hint: "Controlled hold. Note alignment alongside the time.",
-    },
-    {
-      key: "lsit", cadence: "Every 4 weeks", group: "mobility", label: "L-sit hold", unit: "s",
-      better: "higher", cadenceDays: 28, min: 1, max: 600, step: 1,
-      hint: "Hold at the same progression each time, and note which one.",
     },
   ];
   const METRIC_BY_KEY = Object.fromEntries(METRICS.map((m) => [m.key, m]));
@@ -316,8 +250,8 @@
     if (!metric) return "Unknown measurement.";
     if (!isDayKey(date)) return "Choose a date.";
     if (date > dayKey(now)) return "That date is in the future.";
-    const number = metric.kind === "done" ? 1 : Number(value);
-    const problem = metric.kind === "done" ? null : checkValue(metric, number);
+    const number = Number(value);
+    const problem = checkValue(metric, number);
     if (problem) return problem;
     log.entries.push({
       id: newId(now),
@@ -365,24 +299,7 @@
     return null;
   }
 
-  // Adds readings (from a file import), skipping any metric + day already logged.
-  function importReadings(log, readings, now = new Date()) {
-    const seen = new Set(
-      log.entries.filter((e) => !e.deleted).map((e) => `${e.metric}|${e.date}`),
-    );
-    const added = {};
-    readings.forEach((reading) => {
-      const key = `${reading.metric}|${reading.date}`;
-      if (seen.has(key)) return;
-      if (addEntry(log, reading, now) === null) {
-        seen.add(key);
-        added[reading.metric] = (added[reading.metric] || 0) + 1;
-      }
-    });
-    return added;
-  }
-
-  // ---------- smart-scale CSV ----------
+  // ---------- smart-scale readings ----------
 
   function parseCsv(text) {
     const rows = [];
@@ -418,15 +335,23 @@
   }
 
   const MEMBER_COLUMN = /^(family members?|user|name|profile)$/i;
+  const SHEET_EPOCH = Date.UTC(1899, 11, 30);
 
-  // People in a shared scale export: [{ name, readings }], most readings first.
-  function scaleMembers(text) {
-    const rows = parseCsv(text);
-    const column = rows.length ? rows[0].findIndex((h) => MEMBER_COLUMN.test(h.trim())) : -1;
+  const dataRows = (rows) =>
+    list(rows).filter(
+      (row) => Array.isArray(row) && row.some((cell) => String(cell ?? "").trim()),
+    );
+
+  // People in a shared scale table: [{ name, readings }], most readings first.
+  function scaleMembers(rows) {
+    const table = dataRows(rows);
+    const column = table.length
+      ? table[0].findIndex((h) => MEMBER_COLUMN.test(String(h).trim()))
+      : -1;
     if (column === -1) return [];
     const counts = new Map();
-    rows.slice(1).forEach((row) => {
-      const name = String(row[column] || "").trim();
+    table.slice(1).forEach((row) => {
+      const name = String(row[column] ?? "").trim();
       if (name) counts.set(name, (counts.get(name) || 0) + 1);
     });
     return Array.from(counts, ([name, readings]) => ({ name, readings })).sort(
@@ -434,61 +359,105 @@
     );
   }
 
+  // A time cell as { day, order }: text such as "2026-03-14 06:17:25", or a
+  // spreadsheet serial number (days since 30 Dec 1899). null if it is neither.
+  // `order` is the fraction of the day, used to find the earliest reading.
+  function scaleTime(cell) {
+    if (typeof cell === "number" && Number.isFinite(cell) && cell > 0) {
+      const d = new Date(SHEET_EPOCH + Math.floor(cell) * DAY_MS);
+      return {
+        day: `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`,
+        order: cell % 1,
+      };
+    }
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(
+      String(cell ?? "").trim(),
+    );
+    if (!match) return null;
+    const [, y, m, d, hh = 0, mm = 0, ss = 0] = match;
+    return {
+      day: `${y}-${m}-${d}`,
+      order: (Number(hh) * 3600 + Number(mm) * 60 + Number(ss)) / 86400,
+    };
+  }
+
   /**
-   * Reads a smart-scale export: a date/time column, "WEIGHT (lbs|kg)" and
-   * optionally "MUSCLE MASS (lbs|kg)". Returns one reading per metric per day
-   * (the earliest, i.e. the morning weigh-in), in kg.
+   * Body-weight readings from a smart-scale table: a header row, then rows
+   * with a date/time column and "WEIGHT (lbs|kg)". Returns
+   * { readings: [{ date, kg }], skipped }: one reading per day (the earliest,
+   * i.e. the morning weigh-in), oldest first. `skipped` counts rows with an
+   * unreadable date or an implausible weight.
    *
-   * A household scale exports everyone in one file. Pass `member` to pick a
-   * person; with several people and no choice this throws an error whose
-   * `members` lists them, rather than blending their readings.
+   * A household scale records everyone in one table. Pass `member` to pick a
+   * person; with several people and no valid choice this throws an error
+   * whose `members` lists them, rather than blending their readings.
    */
-  function parseScaleCsv(text, member) {
-    const rows = parseCsv(text);
-    if (rows.length < 2) throw new Error("That file has no readings in it.");
-    const header = rows[0].map((h) => h.trim());
+  function parseScaleRows(rows, member) {
+    const table = dataRows(rows);
+    if (table.length < 2) throw new Error("There are no readings in that data.");
+    const header = table[0].map((h) => String(h).trim());
     const find = (pattern) => header.findIndex((h) => pattern.test(h));
+    const timeCol = find(/^(time|date|timestamp)\b/i);
+    const weightCol = find(/^(body )?weight\b(?!.*%)/i);
+    if (timeCol === -1 || weightCol === -1) {
+      throw new Error("Couldn't find date and weight columns in that data.");
+    }
     const memberCol = find(MEMBER_COLUMN);
-    const members = scaleMembers(text);
+    const members = scaleMembers(table);
     if (members.length > 1 && !members.some((m) => m.name === member)) {
       throw Object.assign(
-        new Error(`That file has readings for ${members.length} people.`),
+        new Error(`That data has readings for ${members.length} people.`),
         { members },
       );
     }
-    const timeCol = find(/^(time|date|timestamp)\b/i);
-    const columns = [
-      ["bodyWeight", find(/^(body )?weight\b(?!.*%)/i)],
-      ["muscleMass", find(/^muscle mass\b(?!.*%)/i)],
-    ].filter(([, index]) => index !== -1);
-    if (timeCol === -1 || !columns.some(([metric]) => metric === "bodyWeight")) {
-      throw new Error("Couldn't find date and weight columns in that file.");
-    }
-    const toKg = (index) => (/\blbs?\b|pounds/i.test(header[index]) ? LB_TO_KG : 1);
+    const toKg = /\blbs?\b|pounds/i.test(header[weightCol]) ? LB_TO_KG : 1;
+    const { min, max } = METRIC_BY_KEY.bodyWeight;
 
-    const byKey = new Map();
-    rows.slice(1).forEach((row) => {
-      if (members.length > 1 && String(row[memberCol] || "").trim() !== member) return;
-      const when = new Date(String(row[timeCol] || "").trim().replace(" ", "T"));
-      if (Number.isNaN(when.getTime())) return;
-      columns.forEach(([metric, index]) => {
-        const value = Number(row[index]) * toKg(index);
-        if (!(value > 0)) return;
-        const key = `${metric}|${dayKey(when)}`;
-        const existing = byKey.get(key);
-        if (!existing || when < existing.when) {
-          byKey.set(key, {
-            when,
-            metric,
-            date: dayKey(when),
-            value: Math.round(value * 100) / 100,
-          });
-        }
-      });
+    const byDay = new Map();
+    let skipped = 0;
+    table.slice(1).forEach((row) => {
+      if (members.length > 1 && String(row[memberCol] ?? "").trim() !== member) return;
+      const time = scaleTime(row[timeCol]);
+      const kg = Math.round(Number(row[weightCol]) * toKg * 100) / 100;
+      if (!time || !(kg >= min && kg <= max)) {
+        skipped += 1;
+        return;
+      }
+      const existing = byDay.get(time.day);
+      if (!existing || time.order < existing.order) {
+        byDay.set(time.day, { date: time.day, kg, order: time.order });
+      }
     });
-    return Array.from(byKey.values())
-      .sort((a, b) => a.when - b.when)
-      .map(({ metric, date, value }) => ({ metric, date, value }));
+    return {
+      readings: Array.from(byDay.values())
+        .sort((a, b) => (a.date < b.date ? -1 : 1))
+        .map(({ date, kg }) => ({ date, kg })),
+      skipped,
+    };
+  }
+
+  // The log with the smart-scale feed ([{ date, kg }]) as its body-weight
+  // readings. A reading typed in by hand is kept only on days the feed lacks.
+  function withWeightFeed(log, readings) {
+    const feed = list(readings).filter(
+      (r) => r && isDayKey(r.date) && Number.isFinite(r.kg),
+    );
+    if (!feed.length) return log;
+    const days = new Set(feed.map((r) => r.date));
+    return {
+      ...log,
+      entries: log.entries
+        .filter((e) => !(e.metric === "bodyWeight" && days.has(e.date)))
+        .concat(
+          feed.map((r) => ({
+            id: `feed-${r.date}`,
+            metric: "bodyWeight",
+            date: r.date,
+            value: r.kg,
+            feed: true,
+          })),
+        ),
+    };
   }
 
   // ---------- strength benchmarks ----------
@@ -706,8 +675,8 @@
    * One measurement against its baseline: the last reading on or before
    * `baselineDate`, or the first reading if there are none.
    * Status: "down" when the last two readings are both worse than baseline by
-   * the metric's threshold, "dip" when only the latest is, "up" when the
-   * latest is better by it, otherwise "steady". "context" metrics have no
+   * METRIC_THRESHOLD, "dip" when only the latest is, "up" when the latest is
+   * better by it, otherwise "steady". "context" metrics have no
    * good direction.
    */
   function metricSummary(log, metric, baselineDate, now = new Date()) {
@@ -726,7 +695,7 @@
       daysSince,
       due: last ? daysSince >= metric.cadenceDays : false,
     };
-    if (!entries.length || metric.kind === "done") return summary;
+    if (!entries.length) return summary;
 
     const points = metricPoints(log, metric);
     const anchor = metric.weekly ? weekKey(baselineDate) : baselineDate;
@@ -737,7 +706,7 @@
     const base = points[baseIndex];
     const after = points.slice(baseIndex + 1);
     const latest = points[points.length - 1];
-    const threshold = metric.threshold || 0.05;
+    const threshold = METRIC_THRESHOLD;
     // Positive means better, whichever direction "better" is.
     const gain = (p) => {
       const change = (p.value - base.value) / base.value;
@@ -823,8 +792,10 @@
         .map((e) => e.date),
     ).size;
 
+    // Only measurements that are typed in can be "due".
     const groups = GROUPS.map((group) => {
-      const members = METRICS.filter((m) => m.group === group.key && !m.weekly);
+      const members = METRICS.filter((m) => m.group === group.key && !m.auto);
+      if (!members.length) return null;
       const started = members.filter((m) => metrics[m.key].entries.length);
       const due = started.filter((m) => metrics[m.key].due);
       return {
@@ -833,7 +804,7 @@
         state: !started.length ? "new" : due.length ? "due" : "ok",
         due: due.map((m) => m.key),
       };
-    });
+    }).filter(Boolean);
 
     const daysIn = Math.max(0, daysBetween(today, baselineDate));
     const cycle = REVIEW_WEEKS * 7;
@@ -856,27 +827,20 @@
   /**
    * Applies the "when to intervene" rules, most serious first:
    *   investigate  a strength benchmark is down 5%+ on three sessions running
-   *   review       arm or thigh is down on the last two measurements
-   *   working      strength is holding and wellbeing or mobility has improved
+   *   working      strength is holding and the check-in scores have improved
    *   steady       strength is holding
    *   collecting   no benchmark has a session after its baseline yet
    */
-  function verdict(strength, metrics, checkin) {
+  function verdict(strength, checkin) {
     const withStatus = (status) => strength.filter((b) => b.result.status === status);
     const down = withStatus("down");
     const weak = withStatus("weak");
     const tracked = strength.filter((b) => ["stable", "up", "weak"].includes(b.result.status));
-    const muscleDown = METRICS.filter((m) => m.muscle && metrics[m.key].status === "down");
-    const mobilityUp = METRICS.filter(
-      (m) => m.group === "mobility" && metrics[m.key].status === "up",
-    );
-    const wellbeingUp = checkin.status === "up";
 
     let level = "steady";
     if (down.length) level = "investigate";
-    else if (muscleDown.length) level = "review";
     else if (!tracked.length) level = "collecting";
-    else if ((wellbeingUp || mobilityUp.length) && checkin.status !== "down") level = "working";
+    else if (checkin.status === "up") level = "working";
 
     return {
       level,
@@ -884,15 +848,14 @@
       weak: weak.map((b) => b.name),
       tracked: tracked.length,
       assigned: strength.filter((b) => b.key).length,
-      muscleDown: muscleDown.map((m) => m.label),
-      mobilityUp: mobilityUp.map((m) => m.label),
       wellbeing: checkin.status,
     };
   }
 
-  // Everything the dashboard shows, from a WorkoutData dataset and a log.
-  function summarize(ds, rawLog, now = new Date()) {
-    const log = normalizeLog(rawLog);
+  // Everything the dashboard shows, from a WorkoutData dataset, a log and
+  // (optionally) the smart-scale feed's readings.
+  function summarize(ds, rawLog, now = new Date(), weightReadings = null) {
+    const log = withWeightFeed(normalizeLog(rawLog), weightReadings);
     const baselineDate = log.settings.baselineDate || dayKey(now);
     const strength = resolveStrength(log, candidatesFromDataset(ds)).map((slot) => ({
       ...slot,
@@ -910,13 +873,14 @@
       metrics,
       checkin,
       due: dueItems(log, metrics, checkin, baselineDate, now),
-      verdict: verdict(strength, metrics, checkin),
+      verdict: verdict(strength, checkin),
     };
   }
 
   return {
     STORAGE_KEY,
     STRENGTH_THRESHOLD,
+    METRIC_THRESHOLD,
     STREAK_SESSIONS,
     STRENGTH_SLOTS,
     GROUPS,
@@ -935,9 +899,10 @@
     removeEntry,
     saveCheckin,
     updateSettings,
-    importReadings,
+    parseCsv,
     scaleMembers,
-    parseScaleCsv,
+    parseScaleRows,
+    withWeightFeed,
     resolveStrength,
     candidatesFromSessions,
     candidatesFromDataset,
