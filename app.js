@@ -59,18 +59,18 @@ class WorkoutTracker {
         return id;
       })();
     this.driveDeviceName = localStorage.getItem("driveDeviceName") || "";
+    // Both default to on: once Drive is connected, syncing should just happen.
     this.driveAutoSync =
-      JSON.parse(localStorage.getItem("driveAutoSync") || "false") || false;
+      JSON.parse(localStorage.getItem("driveAutoSync") ?? "true") !== false;
     this.driveAutoPull =
-      JSON.parse(localStorage.getItem("driveAutoPull") || "false") || false;
+      JSON.parse(localStorage.getItem("driveAutoPull") ?? "true") !== false;
     this.driveLastPush = localStorage.getItem("driveLastPush") || "";
     this.driveLastPull = localStorage.getItem("driveLastPull") || "";
     this.driveLastLocalChange =
       localStorage.getItem("driveLastLocalChange") || "";
     this.driveLastRemoteDevice =
       localStorage.getItem("driveLastRemoteDevice") || "";
-    this.driveAccessToken = sessionStorage.getItem("driveAccessToken") || null;
-    this.driveTokenClient = null;
+    this.driveAccessToken = DriveAuth.token();
     this.driveRemoteInfo = null;
     this.driveIsBusy = false;
     this.driveGisReady = false;
@@ -584,7 +584,13 @@ class WorkoutTracker {
 
   setupEventListeners() {
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) this.renderWeeklyProgramme();
+      if (!document.hidden) {
+        this.renderWeeklyProgramme();
+        this._driveOnResume();
+      } else if (this._driveAutoTimer) {
+        // Leaving with an upload still waiting: send it now.
+        this._driveAutoSyncNow();
+      }
     });
     window.addEventListener("focus", () => this.renderWeeklyProgramme());
 
@@ -4327,7 +4333,7 @@ class WorkoutTracker {
 
     // Auto-push to Google Drive if enabled
     if (this.driveAutoSync && this.driveClientId) {
-      this._driveAutoPushAfterFinish();
+      this._driveAutoSyncNow();
     }
 
     this.clearPersistedSession(this.currentWorkout.id);
@@ -8741,6 +8747,8 @@ class WorkoutTracker {
   _markLocalChange() {
     this.driveLastLocalChange = new Date().toISOString();
     localStorage.setItem("driveLastLocalChange", this.driveLastLocalChange);
+    localStorage.removeItem("driveLocalChangeOwner");
+    this._driveScheduleAutoSync();
     // Re-render only if the Sync tab is currently visible (avoids churn).
     const syncTab = document.getElementById("syncTab");
     if (syncTab && syncTab.classList.contains("active")) {
@@ -8758,103 +8766,80 @@ class WorkoutTracker {
     return "Browser";
   }
 
-  async _waitForGis(timeoutMs = 10000) {
-    if (typeof google !== "undefined" && google.accounts?.oauth2) {
-      this.driveGisReady = true;
-      return true;
-    }
-    return new Promise((resolve) => {
-      const start = Date.now();
-      const t = setInterval(() => {
-        if (typeof google !== "undefined" && google.accounts?.oauth2) {
-          clearInterval(t);
-          this.driveGisReady = true;
-          resolve(true);
-        } else if (Date.now() - start > timeoutMs) {
-          clearInterval(t);
-          resolve(false);
-        }
-      }, 250);
-    });
+  // Re-reads the shared sign-in state (drive-auth.js). The token lives in
+  // localStorage with its expiry, so it can lapse or be renewed by another tab.
+  _driveToken() {
+    this.driveAccessToken = DriveAuth.token();
+    return this.driveAccessToken;
   }
 
-  _driveInitTokenClient() {
-    if (!this.driveClientId) return false;
-    if (typeof google === "undefined" || !google.accounts?.oauth2) return false;
-    try {
-      this.driveTokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: this.driveClientId,
-        scope: this.DRIVE_SCOPE,
-        callback: () => {},
-      });
-      return true;
-    } catch (e) {
-      console.error("driveInit:", e);
-      return false;
+  _driveAfterAuthChange() {
+    this._driveToken();
+    clearTimeout(this._driveExpiryTimer);
+    const msLeft = DriveAuth.expiresAt() - Date.now() - 60 * 1000;
+    if (this.driveAccessToken && msLeft > 0) {
+      // Renew (or ask) the moment the hour is up rather than on the next failed sync.
+      this._driveExpiryTimer = setTimeout(() => {
+        this._driveLastCheck = 0;
+        this._driveOnResume();
+      }, msLeft + 1000);
     }
+    this.renderDriveReminder();
+    this.renderDriveSyncUI();
   }
 
   async driveSignIn(interactive = true) {
     if (!this.driveClientId) {
-      this.showSuccessMessage("Enter your Google Client ID first");
+      if (interactive) this.showSuccessMessage("Enter your Google Client ID first");
       return false;
     }
-    const ready = await this._waitForGis();
-    if (!ready) {
-      this.showSuccessMessage("Google Sign-In unavailable. Check connection");
-      return false;
-    }
-    if (!this.driveTokenClient) this._driveInitTokenClient();
-    if (!this.driveTokenClient) {
-      this.showSuccessMessage("Invalid Client ID. Check the value you pasted");
-      return false;
-    }
-    return new Promise((resolve) => {
-      this.driveTokenClient.callback = (resp) => {
-        if (resp.error) {
-          this.showSuccessMessage("Sign-in failed: " + resp.error);
-          resolve(false);
-          return;
-        }
-        this.driveAccessToken = resp.access_token;
-        sessionStorage.setItem("driveAccessToken", resp.access_token);
-        if (interactive) {
-          this.showSuccessMessage("Connected to Google Drive");
-        }
-        this.driveRefreshRemote().then(() => this.renderDriveSyncUI());
-        resolve(true);
-      };
-      this.driveTokenClient.error_callback = (err) => {
-        if (interactive) {
-          this.showSuccessMessage("Sign-in cancelled");
-        }
-        resolve(false);
-      };
-      try {
-        this.driveTokenClient.requestAccessToken({
-          prompt: interactive ? "" : "none",
-        });
-      } catch (e) {
-        console.error(e);
-        resolve(false);
+    if (!(await DriveAuth.waitForGis(interactive ? 10000 : 6000))) {
+      if (interactive) {
+        this.showSuccessMessage("Google Sign-In unavailable. Check connection");
       }
-    });
+      return false;
+    }
+    try {
+      await DriveAuth.request(this.driveClientId, { interactive });
+    } catch (e) {
+      if (interactive) {
+        this.showSuccessMessage(
+          e.code === "cancelled" ? "Sign-in cancelled" : e.message,
+        );
+      }
+      this._driveAfterAuthChange();
+      return false;
+    }
+    this._driveAfterAuthChange();
+    if (interactive) this.showSuccessMessage("Connected to Google Drive");
+    await this.driveRefreshRemote();
+    this.renderDriveSyncUI();
+    return true;
+  }
+
+  // A valid token, renewed without a prompt if Google allows it. Silent
+  // renewal is tried at most every few minutes: when it fails it usually
+  // means Google wants a tap, which the reminder banner asks for.
+  async _driveEnsureToken() {
+    if (this._driveToken()) return true;
+    if (DriveAuth.signedOutByUser()) return false;
+    const now = Date.now();
+    if (now - (this._driveSilentTriedAt || 0) < 5 * 60 * 1000) return false;
+    this._driveSilentTriedAt = now;
+    return this.driveSignIn(false);
   }
 
   driveSignOut() {
-    if (this.driveAccessToken && typeof google !== "undefined") {
-      try {
-        google.accounts.oauth2.revoke(this.driveAccessToken, () => {});
-      } catch (_) {}
-    }
-    this.driveAccessToken = null;
-    sessionStorage.removeItem("driveAccessToken");
+    DriveAuth.signOut();
     this.driveRemoteInfo = null;
-    this.renderDriveSyncUI();
+    this._driveAfterAuthChange();
   }
 
   async _driveRequest(url, options = {}) {
-    if (!this.driveAccessToken) throw new Error("Not signed in to Google Drive");
+    if (!this._driveToken()) {
+      this.renderDriveReminder();
+      throw new Error("Not signed in to Google Drive");
+    }
     const resp = await fetch(url, {
       ...options,
       headers: {
@@ -8863,8 +8848,8 @@ class WorkoutTracker {
       },
     });
     if (resp.status === 401) {
-      this.driveAccessToken = null;
-      sessionStorage.removeItem("driveAccessToken");
+      DriveAuth.clear();
+      this._driveAfterAuthChange();
       throw new Error("Session expired. Sign in again.");
     }
     if (!resp.ok) {
@@ -8892,13 +8877,17 @@ class WorkoutTracker {
       : null;
   }
 
-  async driveRefreshRemote() {
+  // strict: throw instead of reporting "no file". Anything that writes must
+  // use it, or a failed lookup would look like an empty Drive and a second
+  // copy of the sync file would be created.
+  async driveRefreshRemote({ strict = false } = {}) {
     if (!this.driveAccessToken) return null;
     try {
       this.driveRemoteInfo = await this.driveFindFile();
     } catch (e) {
       console.error("driveRefreshRemote:", e);
       this.driveRemoteInfo = null;
+      if (strict) throw e;
     }
     return this.driveRemoteInfo;
   }
@@ -9145,16 +9134,16 @@ class WorkoutTracker {
     );
   }
 
-  async drivePush({ skipConflictCheck = false } = {}) {
+  async drivePush({ skipConflictCheck = false, quiet = false } = {}) {
     if (this.driveIsBusy) return { ok: false, busy: true };
     this.driveIsBusy = true;
     this._driveStatus("Uploading to Drive…", "syncing");
     try {
-      await this.driveRefreshRemote();
+      await this.driveRefreshRemote({ strict: true });
 
-      if (!skipConflictCheck && this.driveRemoteInfo && this.driveLastPush) {
+      if (!skipConflictCheck && this.driveRemoteInfo && this._driveLastSyncTime()) {
         const remoteT = new Date(this.driveRemoteInfo.modifiedTime).getTime();
-        const pushT = new Date(this.driveLastPush).getTime();
+        const pushT = this._driveLastSyncTime();
         const remoteDevice = this.driveRemoteInfo.appProperties?.deviceId;
         if (remoteT > pushT + 2000 && remoteDevice !== this.driveDeviceId) {
           this._driveStatus(
@@ -9187,7 +9176,7 @@ class WorkoutTracker {
     } catch (e) {
       console.error("drivePush:", e);
       this._driveStatus("Push failed: " + e.message, "error");
-      this.showSuccessMessage("Drive push failed: " + e.message);
+      if (!quiet) this.showSuccessMessage("Drive push failed: " + e.message);
       return { ok: false };
     } finally {
       this.driveIsBusy = false;
@@ -9195,12 +9184,12 @@ class WorkoutTracker {
     }
   }
 
-  async drivePull({ confirm: askConfirm = true } = {}) {
+  async drivePull({ confirm: askConfirm = true, quiet = false } = {}) {
     if (this.driveIsBusy) return { ok: false, busy: true };
     this.driveIsBusy = true;
     this._driveStatus("Downloading from Drive…", "syncing");
     try {
-      await this.driveRefreshRemote();
+      await this.driveRefreshRemote({ strict: true });
       if (!this.driveRemoteInfo) {
         this._driveStatus("No backup on Drive yet", "");
         return { ok: false, empty: true };
@@ -9236,7 +9225,7 @@ class WorkoutTracker {
     } catch (e) {
       console.error("drivePull:", e);
       this._driveStatus("Pull failed: " + e.message, "error");
-      this.showSuccessMessage("Drive pull failed: " + e.message);
+      if (!quiet) this.showSuccessMessage("Drive pull failed: " + e.message);
       return { ok: false };
     } finally {
       this.driveIsBusy = false;
@@ -9244,15 +9233,15 @@ class WorkoutTracker {
     }
   }
 
-  async driveMerge() {
+  async driveMerge({ quiet = false } = {}) {
     if (this.driveIsBusy) return { ok: false, busy: true };
     this.driveIsBusy = true;
     this._driveStatus("Merging local + Drive…", "syncing");
     try {
-      await this.driveRefreshRemote();
+      await this.driveRefreshRemote({ strict: true });
       if (!this.driveRemoteInfo) {
         this.driveIsBusy = false;
-        return this.drivePush({ skipConflictCheck: true });
+        return this.drivePush({ skipConflictCheck: true, quiet });
       }
       const resp = await this._driveRequest(
         `https://www.googleapis.com/drive/v3/files/${this.driveRemoteInfo.id}?alt=media`,
@@ -9261,7 +9250,7 @@ class WorkoutTracker {
       const merged = this._mergePayload(remote);
       this._applySyncPayload(merged);
       this.driveIsBusy = false;
-      const pushed = await this.drivePush({ skipConflictCheck: true });
+      const pushed = await this.drivePush({ skipConflictCheck: true, quiet });
       if (pushed.ok) {
         this._rerenderAllAfterSync();
         this.showSuccessMessage("Merged local + Drive");
@@ -9270,11 +9259,19 @@ class WorkoutTracker {
     } catch (e) {
       console.error("driveMerge:", e);
       this._driveStatus("Merge failed: " + e.message, "error");
-      this.showSuccessMessage("Drive merge failed: " + e.message);
+      if (!quiet) this.showSuccessMessage("Drive merge failed: " + e.message);
       this.driveIsBusy = false;
       this.renderDriveSyncUI();
       return { ok: false };
     }
+  }
+
+  // When this device last matched Drive, by pushing to it or pulling from it.
+  _driveLastSyncTime() {
+    return Math.max(
+      Date.parse(this.driveLastPush || "") || 0,
+      Date.parse(this.driveLastPull || "") || 0,
+    );
   }
 
   computeSyncState() {
@@ -9291,9 +9288,7 @@ class WorkoutTracker {
 
     const localChanged = !!this.driveLastLocalChange;
     const remoteModT = new Date(this.driveRemoteInfo.modifiedTime).getTime();
-    const lastPushT = this.driveLastPush
-      ? new Date(this.driveLastPush).getTime()
-      : 0;
+    const lastPushT = this._driveLastSyncTime();
     const remoteDevice = this.driveRemoteInfo.appProperties?.deviceId;
     const remoteChanged =
       remoteDevice !== this.driveDeviceId && remoteModT > lastPushT + 2000;
@@ -9336,87 +9331,119 @@ class WorkoutTracker {
     }
   }
 
-  async _driveAutoOpenInit() {
-    if (!this.driveClientId || (!this.driveAutoPull && !this.driveAutoSync))
-      return;
-
-    if (this.driveAccessToken) {
-      try {
-        await this.driveRefreshRemote();
-        const state = this.computeSyncState();
-        if (state.kind === "pull" && this.driveAutoPull) {
-          await this.drivePull({ confirm: false });
-        } else if (state.kind === "push" && this.driveAutoSync) {
-          await this.drivePush();
-        } else if (state.kind === "conflict" && this.driveAutoSync) {
-          await this.driveMerge();
-        }
-        this.renderDriveSyncUI();
-        return;
-      } catch (_) {
-        this.driveAccessToken = null;
-        sessionStorage.removeItem("driveAccessToken");
-      }
-    }
-
-    const ok = await this._waitForGis(8000);
-    if (!ok) return;
-    if (!this._driveInitTokenClient()) return;
-    const signedIn = await new Promise((resolve) => {
-      this.driveTokenClient.callback = (resp) => {
-        if (resp.error) return resolve(false);
-        this.driveAccessToken = resp.access_token;
-        sessionStorage.setItem("driveAccessToken", resp.access_token);
-        resolve(true);
-      };
-      this.driveTokenClient.error_callback = () => resolve(false);
-      try {
-        this.driveTokenClient.requestAccessToken({ prompt: "none" });
-      } catch (_) {
-        resolve(false);
+  _driveAutoOpenInit() {
+    window.addEventListener("online", () => this._driveOnResume());
+    // The insights page (or another tab) signs in, signs out and logs
+    // benchmark readings through the same localStorage keys.
+    window.addEventListener("storage", (event) => {
+      if (event.key === DriveAuth.TOKEN_KEY) {
+        this._driveAfterAuthChange();
+      } else if (event.key === "driveLastLocalChange") {
+        this.driveLastLocalChange = event.newValue || "";
+        if (this.driveLastLocalChange) this._driveScheduleAutoSync(8000);
+        this.renderDriveReminder();
+      } else if (event.key === "driveLastPush") {
+        this.driveLastPush = event.newValue || "";
       }
     });
-    if (!signedIn) return;
-    await this.driveRefreshRemote();
-    const state = this.computeSyncState();
-    if (state.kind === "pull" && this.driveAutoPull) {
-      await this.drivePull({ confirm: false });
-    } else if (state.kind === "push" && this.driveAutoSync) {
-      await this.drivePush();
-    } else if (state.kind === "conflict" && this.driveAutoSync) {
-      await this.driveMerge();
-    }
-    this.renderDriveSyncUI();
+    document
+      .getElementById("driveReminderSignIn")
+      ?.addEventListener("click", async () => {
+        if (await this.driveSignIn(true)) this._driveAutoSyncNow();
+      });
+    document
+      .getElementById("driveReminderDismiss")
+      ?.addEventListener("click", () => {
+        this._driveReminderDismissed = true;
+        this.renderDriveReminder();
+      });
+    this._driveAfterAuthChange();
+    return this._driveAutoSyncNow();
   }
 
-  async _driveAutoPushAfterFinish() {
-    // Ensure we have a token; attempt silent sign-in first.
-    if (!this.driveAccessToken) {
-      const ok = await this._waitForGis(4000);
-      if (!ok) return;
-      if (!this._driveInitTokenClient()) return;
-      await new Promise((resolve) => {
-        this.driveTokenClient.callback = (resp) => {
-          if (resp.error) return resolve(false);
-          this.driveAccessToken = resp.access_token;
-          sessionStorage.setItem("driveAccessToken", resp.access_token);
-          resolve(true);
-        };
-        this.driveTokenClient.error_callback = () => resolve(false);
-        try {
-          this.driveTokenClient.requestAccessToken({ prompt: "none" });
-        } catch (_) {
-          resolve(false);
-        }
-      });
-      if (!this.driveAccessToken) return;
-    }
-    await this.driveRefreshRemote();
-    const s = this.computeSyncState();
-    if (s.primary === "merge") {
-      await this.driveMerge();
+  _driveAutoEnabled() {
+    return !!this.driveClientId && (this.driveAutoSync || this.driveAutoPull);
+  }
+
+  // Called on every local change; waits for a pause so a run of edits
+  // (logging several sets) becomes one upload.
+  _driveScheduleAutoSync(delay = 4000) {
+    if (!this.driveClientId || !this.driveAutoSync) return;
+    clearTimeout(this._driveAutoTimer);
+    this._driveAutoTimer = setTimeout(() => this._driveAutoSyncNow(), delay);
+  }
+
+  // Coming back to the app: pick up what other devices pushed, and check
+  // the sign-in is still good.
+  _driveOnResume() {
+    if (document.hidden || !this.driveClientId) return;
+    this.driveLastLocalChange =
+      localStorage.getItem("driveLastLocalChange") || "";
+    if (Date.now() - (this._driveLastCheck || 0) > 60 * 1000) {
+      this._driveAutoSyncNow();
     } else {
-      await this.drivePush();
+      this._driveAfterAuthChange();
+    }
+  }
+
+  async _driveAutoSyncNow() {
+    clearTimeout(this._driveAutoTimer);
+    this._driveAutoTimer = null;
+    if (!this._driveAutoEnabled() || navigator.onLine === false) {
+      this.renderDriveReminder();
+      return;
+    }
+    if (this.driveIsBusy) {
+      this._driveScheduleAutoSync(3000);
+      return;
+    }
+    if (!(await this._driveEnsureToken())) {
+      this.renderDriveReminder();
+      return;
+    }
+    try {
+      await this.driveRefreshRemote({ strict: true });
+      this._driveLastCheck = Date.now();
+      const state = this.computeSyncState();
+      if (this.driveAutoSync && state.kind === "push") {
+        await this.drivePush({ quiet: true });
+      } else if (
+        this.driveAutoSync &&
+        state.kind === "first-push" &&
+        this.driveLastLocalChange
+      ) {
+        await this.drivePush({ quiet: true });
+      } else if (this.driveAutoSync && state.kind === "conflict") {
+        await this.driveMerge({ quiet: true });
+      } else if (this.driveAutoPull && state.kind === "pull") {
+        await this.drivePull({ confirm: false, quiet: true });
+      }
+    } catch (e) {
+      console.error("drive auto-sync:", e);
+    }
+    this.renderDriveSyncUI();
+    this.renderDriveReminder();
+  }
+
+  // One line above the current screen when Drive is set up but Google needs
+  // a tap before syncing can carry on.
+  renderDriveReminder() {
+    const el = document.getElementById("driveReminder");
+    if (!el) return;
+    const show =
+      this._driveAutoEnabled() &&
+      !this._driveToken() &&
+      !DriveAuth.signedOutByUser() &&
+      !this._driveReminderDismissed &&
+      !!this._driveSilentTriedAt &&
+      navigator.onLine !== false;
+    el.classList.toggle("hidden", !show);
+    if (!show) return;
+    const text = document.getElementById("driveReminderText");
+    if (text) {
+      text.textContent = this.driveLastLocalChange
+        ? "Google Drive is signed out. Changes on this device are waiting to sync."
+        : "Google Drive is signed out. Sign in to keep your devices in sync.";
     }
   }
 
@@ -9609,11 +9636,9 @@ class WorkoutTracker {
       clientInput.addEventListener("change", () => {
         this.driveClientId = (clientInput.value || "").trim();
         localStorage.setItem("driveClientId", this.driveClientId);
-        this.driveTokenClient = null;
-        this.driveAccessToken = null;
-        sessionStorage.removeItem("driveAccessToken");
+        DriveAuth.clear();
         this.driveRemoteInfo = null;
-        this.renderDriveSyncUI();
+        this._driveAfterAuthChange();
       });
     }
 
@@ -9673,6 +9698,8 @@ class WorkoutTracker {
           "driveAutoSync",
           JSON.stringify(this.driveAutoSync),
         );
+        if (this.driveAutoSync) this._driveAutoSyncNow();
+        else this.renderDriveReminder();
       });
     }
     const autoPull = document.getElementById("driveAutoPull");
@@ -9683,6 +9710,7 @@ class WorkoutTracker {
           "driveAutoPull",
           JSON.stringify(this.driveAutoPull),
         );
+        this.renderDriveReminder();
       });
     }
   }

@@ -114,15 +114,24 @@ Examples:
    - `<link rel="stylesheet" href="styles.css?v=X.X.X" />`
    - `<script src="app.js?v=X.X.X"></script>`
 4. Increment the version appropriately
-5. `insights.html` loads `styles.css`, `insights.css`, `workout-data.js`,
-   `benchmark-data.js`, `benchmarks.js` and `insights.js` with the same `?v=`
-   parameter, and `index.html` also loads `benchmark-data.js`. Set every one
-   to the new version whenever any of those files changes
+5. `insights.html` loads `styles.css`, `insights.css`, `drive-auth.js`,
+   `workout-data.js`, `benchmark-data.js`, `benchmarks.js` and `insights.js`
+   with the same `?v=` parameter, and `index.html` also loads `drive-auth.js`
+   and `benchmark-data.js`. Set every one to the new version whenever any of
+   those files changes
 6. Commit and deploy
 
 ### Current Version
 
-**Current Version: 1.33.0** (as of 2026-12-17)
+**Current Version: 1.34.0** (as of 2026-12-17)
+
+- 1.34.0: Google Drive sync that looks after itself.
+  Sign-in: new `drive-auth.js` (`window.DriveAuth`), loaded by both pages, owns the Google token. The token and its expiry are now kept in localStorage instead of sessionStorage, so closing the tab or the installed app no longer signs you out; it lasts until Google's one-hour limit. The Google account is remembered and passed as `login_hint`, so renewing skips the account chooser. A silent renewal is tried when the app opens, when it comes back into view and when the hour runs out. There is still no refresh token (that needs a server), and Safari / the installed iOS app usually block the silent renewal, so after an hour away expect one tap.
+  Reminder: when Drive is set up but signed out, a one-line banner appears above the current screen in the tracker ("Google Drive is signed out. Changes on this device are waiting to sync." with Sign in and a dismiss button). One tap signs in and syncs. It does not appear after a deliberate Sign out, when both automatic options are off, or offline. The insights page shows the same banner, pinned to the bottom, when benchmark readings are waiting.
+  Automatic sync: any saved change (session, workout, exercise, collection, history) is pushed about four seconds after the last edit, not only after Finish Workout. Coming back to the app checks Drive (at most once a minute) and pulls or merges what another device pushed. Both options now default to on for anyone who has not set them (`driveAutoSync`, `driveAutoPull`); the labels in Manage > Sync are "Sync changes automatically" and "Pull other devices' changes automatically".
+  Benchmarks: the insights page now uploads benchmark readings and check-ins itself, by merging this device's `maintenanceLog` into the Drive file and leaving the rest of the file untouched. If another device has pushed changes this one has not pulled, or there is no Drive file yet, it leaves the change flagged and the tracker merges it next time it opens.
+  Fixes found on the way: after a pull the tracker kept reporting "Drive has new data" until the next push (it compared only against the last push; now against the last push or pull). A failed file lookup during a push was treated as "no file on Drive" and could have created a second sync file; writes now stop on a failed lookup.
+  New check: `node scripts/drive-sync-smoke-test.mjs` (needs the local server; `BROWSER=webkit` for Safari's engine). Google is replaced by an in-memory Drive. Run it after any change to `drive-auth.js`, the Drive section of `app.js`, or the Drive code in `insights.js`.
 
 - 1.33.0: Benchmarks trimmed to what is actually tracked, and body weight made automatic.
   Removed from the Benchmarks tab: the muscle and body composition measurements (upper arm, mid-thigh, waist, scale muscle mass, photos), the two running benchmarks, and the whole Mobility and function section. What remains: Strength, Body weight, Cardiovascular fitness (resting heart rate and estimated VO₂ max only), the weekly check-in and When to act. The "muscle measurements are down" verdict and rule are gone; "Maintenance is working" now means strength is holding and check-in scores are up. Readings already logged for the removed measurements stay in `maintenanceLog` untouched; they are just not shown.

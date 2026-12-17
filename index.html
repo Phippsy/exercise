@@ -19,7 +19,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="apple-touch-icon" href="favicon.svg" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=1.33.0" />
+    <link rel="stylesheet" href="styles.css?v=1.34.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -355,6 +355,11 @@
 
       <!-- Main Content -->
       <main class="main-content">
+        <div id="driveReminder" class="drive-reminder hidden" role="status">
+          <p id="driveReminderText" class="drive-reminder-text"></p>
+          <button type="button" id="driveReminderSignIn" class="drive-reminder-action">Sign in</button>
+          <button type="button" id="driveReminderDismiss" class="drive-reminder-dismiss" aria-label="Hide this reminder">&times;</button>
+        </div>
         <!-- Workout Selection View -->
         <section id="workoutListView" class="view">
           <section id="weeklyProgramme" class="weekly-programme hidden" aria-labelledby="weeklyProgrammeTitle"></section>
@@ -1786,13 +1791,13 @@
                   </p>
                   <div class="form-group sync-toggle-row">
                     <label for="driveAutoSync" class="toggle-label">
-                      Auto-push after finishing a workout
+                      Sync changes automatically
                     </label>
                     <input type="checkbox" id="driveAutoSync" />
                   </div>
                   <div class="form-group sync-toggle-row">
                     <label for="driveAutoPull" class="toggle-label">
-                      Auto-pull when the app opens
+                      Pull other devices' changes automatically
                     </label>
                     <input type="checkbox" id="driveAutoPull" />
                   </div>
@@ -2211,7 +2216,8 @@
       </div>
     </div>
 
-    <script src="benchmark-data.js?v=1.33.0"></script>
-    <script src="app.js?v=1.33.0"></script>
+    <script src="drive-auth.js?v=1.34.0"></script>
+    <script src="benchmark-data.js?v=1.34.0"></script>
+    <script src="app.js?v=1.34.0"></script>
   </body>
 </html>

@@ -5925,3 +5925,77 @@ a.header-action-btn {
   }
 }
 
+
+/* Google Drive sign-in reminder (tracker and insights page) */
+.drive-reminder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 var(--spacing-md);
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--state-focus);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.main-content > .drive-reminder {
+  margin-top: var(--spacing-sm);
+}
+
+/* On the insights page readings are entered far down the page, so the
+   reminder stays in view at the bottom instead of sitting above the tabs. */
+#insDriveReminder {
+  position: sticky;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 5;
+  margin: var(--spacing-md) 0 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.drive-reminder.hidden {
+  display: none;
+}
+
+.drive-reminder-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.drive-reminder-action,
+.drive-reminder-dismiss {
+  flex-shrink: 0;
+  min-height: 40px;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.drive-reminder-action {
+  padding: 0 14px;
+  border: 1px solid var(--state-focus);
+  background: var(--state-selected);
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.drive-reminder-dismiss {
+  width: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.drive-reminder-action:focus-visible,
+.drive-reminder-dismiss:focus-visible {
+  outline: 2px solid var(--state-focus);
+  outline-offset: 2px;
+}

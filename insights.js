@@ -3,6 +3,8 @@
   "use strict";
 
   const WD = window.WorkoutData;
+  const BD = window.BenchmarkData;
+  const DA = window.DriveAuth;
   const $ = (selector, root = document) => root.querySelector(selector);
   const main = $("#insMain");
   const tooltip = $("#insTooltip");
@@ -998,50 +1000,159 @@
     state.source = source;
     state.status = null;
     render();
-  }
-
-  function requestDriveToken(clientId) {
-    return new Promise((resolve, reject) => {
-      const oauth = window.google && window.google.accounts && window.google.accounts.oauth2;
-      if (!oauth) {
-        reject(new Error("Google Sign-In hasn't loaded yet. Check your connection and try again."));
-        return;
-      }
-      const client = oauth.initTokenClient({
-        client_id: clientId,
-        scope: WD.DRIVE_SCOPE,
-        callback: () => {},
-      });
-      client.callback = (response) => {
-        if (response.error) {
-          reject(new Error(`Google sign-in failed: ${response.error}`));
-          return;
-        }
-        // Same key the tracker uses, so one sign-in covers both pages.
-        sessionStorage.setItem("driveAccessToken", response.access_token);
-        resolve(response.access_token);
-      };
-      client.error_callback = () => reject(new Error("Google sign-in was cancelled."));
-      client.requestAccessToken({ prompt: "" });
-    });
+    renderDriveReminder();
   }
 
   async function loadDrive() {
     const clientId = localStorage.getItem("driveClientId");
     if (!clientId) return;
     try {
-      const token =
-        sessionStorage.getItem("driveAccessToken") || (await requestDriveToken(clientId));
+      // drive-auth.js shares the sign-in with the tracker, so one covers both pages.
+      const token = DA.token() || (await DA.request(clientId, { interactive: true }));
+      renderDriveReminder();
       setStatus("Loading from Google Drive…");
       setData(await WD.fetchDrive(token), { type: "drive" });
     } catch (error) {
       if (error.code === "auth") {
-        sessionStorage.removeItem("driveAccessToken");
+        DA.clear();
         setStatus("Google session expired. Choose Google Drive again to sign in.", true);
       } else {
         setStatus(error.message, true);
       }
     }
+  }
+
+  // ---------- Drive: push benchmark readings, remind when signed out ----------
+  //
+  // Workout data is only ever written by the tracker. Benchmark readings are
+  // entered here, so this page uploads them itself: it adds this device's
+  // readings to the copy on Drive and leaves everything else in the file alone.
+
+  const drive = { timer: null, busy: false, dismissed: false, silentTriedAt: 0 };
+
+  function driveSyncWanted() {
+    return (
+      Boolean(localStorage.getItem("driveClientId")) &&
+      !DA.signedOutByUser() &&
+      localStorage.getItem("driveAutoSync") !== "false"
+    );
+  }
+
+  function renderDriveReminder() {
+    const show =
+      driveSyncWanted() &&
+      state.source.type === "local" &&
+      Boolean(localStorage.getItem("driveLastLocalChange")) &&
+      !DA.token() &&
+      !drive.dismissed &&
+      navigator.onLine !== false;
+    $("#insDriveReminder").classList.toggle("hidden", !show);
+    if (show) {
+      $("#insDriveReminderText").textContent =
+        "Google Drive is signed out. Changes on this device are waiting to sync.";
+    }
+  }
+
+  async function driveFetch(token, url, options = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) },
+    });
+    if (response.status === 401) {
+      DA.clear();
+      throw new Error("Google session expired");
+    }
+    if (!response.ok) throw new Error(`Google Drive returned ${response.status}`);
+    return response.json();
+  }
+
+  // Returns true when the readings are on Drive. Returns false when the
+  // tracker has to do it: there is no sync file yet, or another device has
+  // pushed changes this one has not pulled, which need the tracker's merge.
+  async function pushBenchmarks(token) {
+    const files = "https://www.googleapis.com/drive/v3/files";
+    const q = encodeURIComponent(`name='${WD.DRIVE_FILE_NAME}' and trashed=false`);
+    const list = await driveFetch(
+      token,
+      `${files}?q=${q}&fields=files(id,modifiedTime,appProperties)&spaces=drive`,
+    );
+    const file = list.files && list.files[0];
+    const deviceId = localStorage.getItem("driveDeviceId");
+    if (!file || !deviceId) return false;
+    const lastSync = Math.max(
+      Date.parse(localStorage.getItem("driveLastPush") || "") || 0,
+      Date.parse(localStorage.getItem("driveLastPull") || "") || 0,
+    );
+    const fromThisDevice = (file.appProperties || {}).deviceId === deviceId;
+    if (!fromThisDevice && Date.parse(file.modifiedTime) > lastSync + 2000) return false;
+
+    const payload = await driveFetch(token, `${files}/${file.id}?alt=media`);
+    if (!payload || !payload.data) return false;
+    payload.data.maintenanceLog = BD.mergeLogs(
+      payload.data.maintenanceLog,
+      BD.readLog(localStorage),
+    );
+    await driveFetch(
+      token,
+      `https://www.googleapis.com/upload/drive/v3/files/${file.id}?uploadType=media`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!fromThisDevice) {
+      // Other devices only pull a file last written by someone else.
+      await driveFetch(token, `${files}/${file.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appProperties: { ...file.appProperties, deviceId } }),
+      });
+    }
+    localStorage.setItem("driveLastPush", new Date().toISOString());
+    return true;
+  }
+
+  async function syncBenchmarks({ interactive = false } = {}) {
+    clearTimeout(drive.timer);
+    drive.timer = null;
+    const changedAt = localStorage.getItem("driveLastLocalChange");
+    if (!driveSyncWanted() || state.source.type !== "local" || !changedAt || drive.busy) {
+      return renderDriveReminder();
+    }
+    drive.busy = true;
+    try {
+      let token = DA.token();
+      if (!token) {
+        // Without a tap, ask Google quietly, and not over and over.
+        if (!interactive && Date.now() - drive.silentTriedAt < 5 * 60 * 1000) return;
+        drive.silentTriedAt = Date.now();
+        if (!(await DA.waitForGis(6000))) return;
+        token = await DA.request(localStorage.getItem("driveClientId"), { interactive });
+      }
+      const pushed = await pushBenchmarks(token);
+      // Only clear the flag if nothing else changed meanwhile and the
+      // tracker has no unsynced changes of its own.
+      if (
+        pushed &&
+        localStorage.getItem("driveLocalChangeOwner") === "benchmarks" &&
+        localStorage.getItem("driveLastLocalChange") === changedAt
+      ) {
+        localStorage.setItem("driveLastLocalChange", "");
+        localStorage.removeItem("driveLocalChangeOwner");
+      }
+    } catch (error) {
+      if (interactive) setStatus(error.message, true);
+    } finally {
+      drive.busy = false;
+      renderDriveReminder();
+      if (localStorage.getItem("driveLastLocalChange") > changedAt) queueBenchmarkSync();
+    }
+  }
+
+  function queueBenchmarkSync() {
+    clearTimeout(drive.timer);
+    drive.timer = setTimeout(syncBenchmarks, 2500);
   }
 
   async function loadFile(file) {
@@ -1121,6 +1232,19 @@
     return undefined;
   });
 
+  $("#insDriveReminderSignIn").addEventListener("click", () => syncBenchmarks({ interactive: true }));
+  $("#insDriveReminderDismiss").addEventListener("click", () => {
+    drive.dismissed = true;
+    renderDriveReminder();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (drive.timer) syncBenchmarks();
+    } else {
+      queueBenchmarkSync();
+    }
+  });
+
   $("#insFileInput").addEventListener("change", (event) => {
     const [file] = event.target.files;
     event.target.value = "";
@@ -1170,6 +1294,7 @@
     niceStep,
     bindHover,
     sourceLabel,
+    onLocalChange: queueBenchmarkSync,
   });
 
   // Body weight is published with the site: a scheduled workflow copies it
@@ -1191,4 +1316,6 @@
     state.period = "all";
   }
   readRoute();
+  // Readings entered earlier that have not reached Drive yet.
+  queueBenchmarkSync();
 })();

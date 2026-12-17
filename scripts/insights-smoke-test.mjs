@@ -289,7 +289,7 @@ try {
   await page.locator("#insMenu summary").click();
   await page.locator("#insDriveBtn").click();
   await page.waitForFunction(() => /expired/.test(document.querySelector("#insSource").textContent));
-  assert.equal(await page.evaluate(() => sessionStorage.getItem("driveAccessToken")), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem("driveAccessToken")), null);
   assert.equal(number(await kpi(page, 2)), expected(4).sets, "a failed load keeps the current data");
   await page.locator("#insMenu summary").click();
   await page.locator('.ins-menu-item[data-source="local"]').click();

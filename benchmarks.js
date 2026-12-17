@@ -645,8 +645,14 @@ window.BenchmarksTab = function (ui) {
   function persist() {
     BD.writeLog(localStorage, log);
     state.maintenanceLog = log;
-    // Same flag the tracker sets, so its Drive sync knows there is something to push.
+    // Same flag the tracker sets, so Drive sync knows there is something to push.
+    // The owner mark lets the insights page clear the flag once it has pushed
+    // the readings itself; the tracker removes it when it has changes of its own.
+    if (!localStorage.getItem("driveLastLocalChange")) {
+      localStorage.setItem("driveLocalChangeOwner", "benchmarks");
+    }
     localStorage.setItem("driveLastLocalChange", new Date().toISOString());
+    if (ui.onLocalChange) ui.onLocalChange();
   }
 
   function finish(key, text, error = false) {

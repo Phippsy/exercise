@@ -336,6 +336,23 @@ node --test scripts/benchmark-data.test.mjs scripts/fetch-weight.test.mjs  # rul
 node scripts/benchmarks-smoke-test.mjs       # page and tracker, needs the local server
 ```
 
+### Google Drive sync
+
+Once Drive is connected under Manage > Sync, syncing is automatic: a change
+is uploaded a few seconds after you make it, benchmark readings are uploaded
+from the insights page, and opening or returning to the app pulls in what
+other devices pushed. Both behaviours can be turned off under "Advanced & auto-sync".
+
+Google signs a browser-only app in for one hour at a time. The app remembers
+that sign-in across tabs and restarts and renews it silently where the
+browser allows. When it can't (Safari and the installed iOS app usually
+block it), a "Google Drive is signed out" banner appears; one tap on Sign in
+reconnects and syncs anything that was waiting.
+
+```bash
+node scripts/drive-sync-smoke-test.mjs       # sign-in, auto-sync and reminder against a fake Drive; needs the local server
+```
+
 ## Design Philosophy
 
 This application follows these core principles:
