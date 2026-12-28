@@ -16,6 +16,10 @@ window.ShareDrive = (function () {
   "use strict";
 
   const STORAGE_KEY = "trainerShare";
+  const REPORT_KEY = "insightsReport";
+  const DEFAULT_NAME = "Donal";
+  const NAME_LIMIT = 40;
+  const NOTE_LIMIT = 400;
   const FILE_NAME = "Training report for my trainer.txt";
   const FILES = "https://www.googleapis.com/drive/v3/files";
   const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -54,14 +58,25 @@ window.ShareDrive = (function () {
     return response.status === 204 ? null : response.json();
   }
 
+  // What the Report tab remembers: whose report it is, the note, and whether
+  // body figures are included. A name cleared on purpose stays cleared.
+  function reportOptions() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(REPORT_KEY) || "null");
+    } catch (_) {
+      // Unreadable: use the defaults.
+    }
+    const { name, note, body } = saved || {};
+    return {
+      name: typeof name === "string" ? name.slice(0, NAME_LIMIT) : DEFAULT_NAME,
+      note: typeof note === "string" ? note.slice(0, NOTE_LIMIT) : "",
+      body: body !== false,
+    };
+  }
+  const saveReportOptions = (options) => localStorage.setItem(REPORT_KEY, JSON.stringify(options));
+
   async function currentText() {
-    const saved = (() => {
-      try {
-        return JSON.parse(localStorage.getItem("insightsReport") || "null") || {};
-      } catch (_) {
-        return {};
-      }
-    })();
     // A failed request stops here, rather than sharing a copy without weights.
     const response = await fetch("data/weight.json", { cache: "no-cache" });
     const feed = response.ok ? await response.json() : null;
@@ -70,8 +85,7 @@ window.ShareDrive = (function () {
       window.ShareData.collect(raw, raw.maintenanceLog, feed && feed.readings, {
         now: new Date(),
         period: state().period || "30",
-        note: typeof saved.note === "string" ? saved.note : "",
-        body: saved.body !== false,
+        ...reportOptions(),
       }),
     );
   }
@@ -167,5 +181,5 @@ window.ShareDrive = (function () {
     return response.text();
   }
 
-  return { state, isOn, isKey, link, create, publish, stop, read };
+  return { state, isOn, isKey, link, create, publish, stop, read, reportOptions, saveReportOptions, NAME_LIMIT, NOTE_LIMIT };
 })();

@@ -2001,6 +2001,20 @@ body.light-mode {
   margin-bottom: 10px;
 }
 
+.rp-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+}
+
+.rp-fields input {
+  width: 100%;
+}
+
+#rpTitle {
+  overflow-wrap: anywhere;
+}
+
 .rp-link {
   margin-bottom: 14px;
   padding: 14px;

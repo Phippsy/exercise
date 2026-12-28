@@ -33,7 +33,7 @@ const log = {
 };
 const scale = [{ date: "2026-11-20", kg: 72.4 }, { date: "2026-12-14", kg: 71.35 }];
 const collect = (options = {}) =>
-  Share.collect(raw, log, scale, { now: NOW, period: "90", note: "Hello\nthere", body: true, ...options });
+  Share.collect(raw, log, scale, { now: NOW, period: "90", name: "Sam", note: "Hello\nthere", body: true, ...options });
 const report = (source, logged, weights) => {
   const ds = WD.build(source);
   const { range, highlights, ...data } = RD.build(ds, logged, WD.periodRange("90", NOW, ds.firstTs), weights);
@@ -44,7 +44,7 @@ test("the trainer gets the same report", async () => {
   const text = await Share.encode(collect());
   assert.match(text, /^1d[A-Za-z0-9+/=]+z$/);
   const share = await Share.decode(`${text}\n`);
-  assert.deepEqual([share.day, share.period, share.note], ["2026-12-16", "90", "Hello\nthere"]);
+  assert.deepEqual([share.day, share.period, share.name, share.note], ["2026-12-16", "90", "Sam", "Hello\nthere"]);
   const back = Share.toRaw(share);
   // The day is shared, not the time.
   const plain = (value) => JSON.parse(JSON.stringify(value, (k, v) => (k === "ts" ? WD.dayKey(v) : v)));

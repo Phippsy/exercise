@@ -145,7 +145,9 @@ Examples:
 
 ### Current Version
 
-**Current Version: 1.36.0** (as of 2026-12-28)
+**Current Version: 1.37.0** (as of 2026-12-28)
+
+- 1.37.0: The report carries a name ("Donal’s training report"), typed next to the note in the Report tab and shown on the trainer's page, the picture and the printout. The default is `DEFAULT_NAME` in `share-drive.js`; a cleared name stays cleared. `ShareDrive.reportOptions()` is now the one reader of the saved name, note and body choice.
 
 - 1.36.0: A share link for the trainer, and the app notices new versions.
   Trainer's page: `report.html` (`trainer.js`, `trainer.css`) shows the report read-only, with dates the trainer can change and a history sheet behind every exercise. Its address is `report.html#<Drive file id>.<API key>`. Its CSP allows only this site and `www.googleapis.com`; treat the file as untrusted and escape everything.

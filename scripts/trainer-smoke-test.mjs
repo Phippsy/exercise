@@ -135,6 +135,19 @@ await submit.click();
 assert.match(await app.locator("#rpNotice").innerText(), /doesn’t look like an API key/);
 await app.screenshot({ path: `${shots}/trainer-setup.png` });
 
+// The name starts as the owner's, and a typed one is remembered.
+const nameInput = app.locator("#rpNameInput");
+const title = app.locator("#rpTitle");
+assert.equal(await title.innerText(), `${await nameInput.inputValue()}’s training report`);
+assert.notEqual(await nameInput.inputValue(), "");
+await nameInput.fill("");
+assert.equal(await title.innerText(), "Training report");
+await nameInput.fill("Sam <i>Lee</i>");
+assert.equal(await title.innerText(), "Sam <i>Lee</i>’s training report");
+await app.reload();
+assert.equal(await title.innerText(), "Sam <i>Lee</i>’s training report");
+await linkButton.click();
+
 // A key Google refuses leaves nothing shared behind, and the key stays typed in.
 await input.fill(KEY.replace("test", "gone"));
 await submit.click();
@@ -187,6 +200,8 @@ for (const [name, options] of views) {
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator('.tr-chips [aria-pressed="true"]').innerText(), "90 days", "opens on the shared dates");
   assert.match(await page.locator(".tr-report").innerText(), /Shoulder is <b>fine<\/b> now/);
+  assert.equal(await page.locator("#rpTitle").innerText(), "Sam <i>Lee</i>’s training report");
+  assert.match(await page.title(), /^Sam <i>Lee<\/i>’s training report · /);
   assert.equal(await page.locator(".tr-report img").count(), 0, "names are text, not markup");
   assert.doesNotMatch(await page.content(), new RegExp(PRIVATE));
   assert.equal(await page.evaluate(() => localStorage.length), 0, "keeps nothing in the trainer's browser");

@@ -323,13 +323,15 @@ window.ReportView = (function () {
     );
   }
 
+  const title = (name) => (name && name.trim() ? `${name.trim()}’s training report` : "Training report");
+
   const note = (text) =>
     text.trim()
       ? `<h3>Note</h3><p>${esc(text.trim()).replace(/\n+/g, "<br>")}</p>`
       : "";
 
   /**
-   * `data` is ReportData.build(). `settings`: { note, body, open }: the note,
+   * `data` is ReportData.build(). `settings`: { name, note, body, open }: whose report it is, the note,
    * whether to show body figures, and whether names are buttons.
    */
   function page(data, nextRange, nextWords, settings) {
@@ -339,7 +341,7 @@ window.ReportView = (function () {
     const comparison = range.prev ? `Compared with ${rangeText(range.prev)}` : "";
     return `
       <header class="rp-top">
-        <div><h2>Training report</h2><p class="rp-dates" id="rpDates">${rangeText(range)}</p></div>
+        <div><h2 id="rpTitle">${esc(title(options.name))}</h2><p class="rp-dates" id="rpDates">${rangeText(range)}</p></div>
         <p class="rp-compare">${plural(range.days, "day")}${comparison ? `<br>${comparison}` : ""}</p>
       </header>
       <p class="rp-headline">${headline(data).map(esc).join(" ")}</p>
@@ -353,5 +355,5 @@ window.ReportView = (function () {
       <p class="rp-foot">From my workout log. Volume is weight × reps. Estimated 1RM (Epley) is a trend, not a tested max. Up or down means 5% or more.</p>`;
   }
 
-  return { page, note };
+  return { page, note, title };
 })();

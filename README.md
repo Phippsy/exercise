@@ -210,7 +210,7 @@ The **Report** tab sums up any period:
 | Body and recovery | Body weight, resting heart rate, VO₂ max and check-ins from the period. Untick it to leave it out |
 | Worth talking about | Gaps, plateaus and dropped exercises from **What stands out** |
 | Every exercise | At the end: each exercise in the period by movement, with sessions, sets, reps, average reps, average weight and volume |
-| Note | Anything you type for your trainer. Kept on this device only |
+| Name and note | Whose report it is, shown in the title, and anything you type for your trainer. Remembered on this device; clear the name to leave it out |
 
 **Share link** gives your trainer a page of their own (`report.html`) with the
 same report. They can change the dates and tap any exercise for its whole

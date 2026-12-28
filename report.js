@@ -2,7 +2,7 @@
  * Report tab of the insights page: one page to hand to a personal trainer.
  * The figures come from report-data.js and the page from report-view.js; this
  * file turns it into a link, a picture or a printout. The only things it
- * stores are the note and the body-figures choice, on this device.
+ * stores are the name, the note and the body-figures choice, on this device.
  */
 window.ReportTab = function (ui) {
   "use strict";
@@ -12,8 +12,6 @@ window.ReportTab = function (ui) {
   const Drive = window.ShareDrive;
   const { state, main, esc, fmtDate } = ui;
 
-  const STORAGE_KEY = "insightsReport";
-  const NOTE_LIMIT = 400;
   // A4 at 96 dpi inside the 10 mm margins set in insights.css.
   const PAGE_WIDTH = 718;
   const PAGE_HEIGHT = 1040;
@@ -23,15 +21,8 @@ window.ReportTab = function (ui) {
   const PHONE_WIDTH = 360;
   const PHONE_IMAGE_SCALE = 3;
 
-  const options = { note: "", body: true };
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved && typeof saved.note === "string") options.note = saved.note.slice(0, NOTE_LIMIT);
-    if (saved && saved.body === false) options.body = false;
-  } catch (_) {
-    // Unreadable: start with the defaults.
-  }
-  const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(options));
+  const options = Drive.reportOptions();
+  const save = () => Drive.saveReportOptions(options);
 
   let range = null;
 
@@ -171,7 +162,7 @@ window.ReportTab = function (ui) {
     }
     // Straight away: iOS only opens the share sheet right after a tap.
     if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
-      navigator.share({ title: "Training report", url: Drive.link() }).catch((error) => {
+      navigator.share({ title: View.title(options.name), url: Drive.link() }).catch((error) => {
         if (error.name !== "AbortError") copyLink();
       });
     } else copyLink();
@@ -254,8 +245,12 @@ window.ReportTab = function (ui) {
         </div>
         <p id="rpNotice" class="bm-notice" role="status"></p>
         <div id="rpLink" class="rp-link" hidden></div>
-        <label class="bm-field"><span>Note for your trainer (optional)</span>
-          <textarea id="rpNoteInput" rows="1" maxlength="${NOTE_LIMIT}" placeholder="Goals, niggles, questions">${esc(options.note)}</textarea></label>
+        <div class="rp-fields">
+          <label class="bm-field"><span>Name</span>
+            <input type="text" id="rpNameInput" maxlength="${Drive.NAME_LIMIT}" autocomplete="off" value="${esc(options.name)}" /></label>
+          <label class="bm-field"><span>Note (optional)</span>
+            <textarea id="rpNoteInput" rows="1" maxlength="${Drive.NOTE_LIMIT}" placeholder="Goals, questions">${esc(options.note)}</textarea></label>
+        </div>
         ${
           data.body.length
             ? `<label class="rp-check"><input type="checkbox" id="rpBody"${options.body ? " checked" : ""} /> Include body and recovery figures</label>`
@@ -278,6 +273,12 @@ window.ReportTab = function (ui) {
     createLink(event.target.elements.key.value.trim());
   });
   main.addEventListener("input", (event) => {
+    if (event.target.id === "rpNameInput") {
+      options.name = event.target.value;
+      save();
+      refreshSoon();
+      main.querySelector("#rpTitle").textContent = View.title(options.name);
+    }
     if (event.target.id !== "rpNoteInput") return;
     options.note = event.target.value;
     save();

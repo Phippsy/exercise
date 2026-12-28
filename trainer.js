@@ -70,13 +70,13 @@
     const range = rangeNow();
     const data = RD.build(ds, log, range);
     const scrolled = $(".tr-chips") ? $(".tr-chips").scrollLeft : 0;
-    document.title = `Training report · ${rangeText(range)}`;
+    document.title = `${window.ReportView.title(share.name)} · ${rangeText(range)}`;
     app.innerHTML = `
       <nav class="tr-dates">${datesBar(range)}</nav>
       ${
         data.current.workouts
           ? `<p class="tr-hint">Tap any exercise to see every session.</p>
-             <article class="ins-card rp-page tr-report">${window.ReportView.page(data, range, periodWords(range, period), { note: share.note, body: true, open: true })}</article>`
+             <article class="ins-card rp-page tr-report">${window.ReportView.page(data, range, periodWords(range, period), { name: share.name, note: share.note, body: true, open: true })}</article>`
           : `<section class="ins-card tr-empty"><h2>No training in these dates</h2><p>Nothing was logged from ${rangeText(range)}. Try a longer period.</p></section>`
       }
       <p class="tr-foot">Updated ${fmtDate(WD.parseDayKey(share.day), { year: true })}. Training from ${fmtDate(ds.firstTs, { year: true })} onwards. This page is read-only.</p>`;

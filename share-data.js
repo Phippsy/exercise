@@ -2,7 +2,7 @@
  * What a trainer's page is given: every logged set, packed small.
  *
  * In: exercise names, dates, sets, reps, weights and reps in reserve; the
- * report's note; the benchmark choices; and, only if ticked, body weight,
+ * name and note on the report; the benchmark choices; and, only if ticked, body weight,
  * watch readings and check-in scores. Out: workout names and notes, notes on
  * readings, and everything else the tracker stores.
  *
@@ -40,7 +40,7 @@
 
   // ---------- collect ----------
 
-  function collect(raw, rawLog, scaleReadings, { now, period, note = "", body = true }) {
+  function collect(raw, rawLog, scaleReadings, { now, period, name = "", note = "", body = true }) {
     const ds = WD.build(raw);
     const log = BD.withWeightFeed(BD.normalizeLog(rawLog), scaleReadings);
     const workouts = [];
@@ -51,6 +51,7 @@
     return {
       day: WD.dayKey(now),
       period,
+      name: name.trim(),
       note: note.trim(),
       baselineDate: log.settings.baselineDate,
       strength: log.settings.strength,
@@ -155,7 +156,7 @@
       }));
     });
     const head = JSON.stringify({
-      d: share.day, p: share.period, n: share.note, b: share.baselineDate, s: share.strength,
+      d: share.day, p: share.period, w: share.name, n: share.note, b: share.baselineDate, s: share.strength,
       e: share.exercises.map((e) => e.name),
       r: share.exercises.map((e) => REGIONS.indexOf(e.region)).join(""),
       l: STREAMS.map((name) => streams[name].length),
@@ -211,6 +212,7 @@
     return {
       day: String(head.d),
       period: WD.isPeriod(head.p) ? head.p : "30",
+      name: String(head.w || "").slice(0, 100),
       note: String(head.n || "").slice(0, 1000),
       baselineDate: head.b,
       strength: head.s,
