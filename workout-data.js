@@ -7,7 +7,7 @@
  *
  * Sources -> raw:   readLocal(), parsePayload(), fetchDrive()
  * raw -> dataset:   build()
- * dataset -> views: rangeFor(), summarize(), timeline(), muscles(),
+ * dataset -> views: periodRange(), summarize(), timeline(), muscles(),
  *                   exerciseStats(), exerciseDetail(), calendar(),
  *                   weekStreak(), workoutStats(), highlights(),
  *                   setRows(), toCsv()
@@ -57,6 +57,7 @@
 
   // ---------- dates (local time, Monday-start weeks, like the tracker) ----------
 
+  const DAY_MS = 86400000;
   const pad = (n) => String(n).padStart(2, "0");
 
   function dayKey(date) {
@@ -482,26 +483,97 @@
   const loadRecords = (ds, start, end) =>
     within(ds.sessions, start, end).concat(within(ds.summaries, start, end));
 
+  const ROLLING_DAYS = { 7: 7, 30: 30, 90: 90, 182: 182, 365: 365 };
+  const PERIOD_IDS = [
+    ...Object.keys(ROLLING_DAYS),
+    "month", "last-month", "last-3-months", "year", "last-year", "all",
+  ];
+  const CUSTOM_PERIOD = /^custom:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/;
+
+  // The two dates of a "custom:2026-11-01:2026-11-30" period, or null.
+  function customDates(period) {
+    const match = CUSTOM_PERIOD.exec(period || "");
+    if (!match) return null;
+    const dates = [parseDayKey(match[1]), parseDayKey(match[2])];
+    // "2026-02-31" parses to 3 March; only accept dates that round-trip.
+    return dayKey(dates[0]) === match[1] && dayKey(dates[1]) === match[2] && match[1] <= match[2]
+      ? dates
+      : null;
+  }
+
+  const isPeriod = (period) => PERIOD_IDS.includes(period) || customDates(period) !== null;
+
   /**
-   * Week-aligned reporting window ending now. `period` is a number of weeks
-   * or "all". `prev` is the same-length window immediately before, cut off at
-   * the same point in the week so comparisons stay like-for-like.
+   * The reporting window for a period, in whole local days, never past `now`.
+   * `period` is one of PERIOD_IDS (a number is that many days, today included)
+   * or "custom:<from>:<to>", both dates included.
+   *
+   * `prev` is the comparison window: the calendar month(s) or year before for
+   * the calendar periods, otherwise the same number of days immediately
+   * before. When the period is still running, `prev` stops at the same point
+   * so the two are like-for-like. It is null unless logging had begun
+   * within its first tenth: against a part-empty window everything looks "up".
    */
-  function rangeFor(period, now, firstTs) {
-    const end = new Date(now);
-    const thisWeek = startOfWeek(end);
+  function periodRange(period, now, firstTs) {
+    const at = new Date(now);
+    const today = startOfDay(at);
+    const y = at.getFullYear();
+    const m = at.getMonth();
+    const endOf = (nextStart) => new Date(nextStart.getTime() - 1);
+    const custom = customDates(period);
+    let start;
+    let end = at;
+    let prev = null;
+
     if (period === "all") {
-      const start = firstTs != null ? startOfWeek(firstTs) : thisWeek;
-      const weeks = Math.round((thisWeek - start) / (7 * 86400000)) + 1;
-      return { start, end, weeks, prev: null };
+      start = firstTs != null ? startOfDay(firstTs) : today;
+    } else if (period === "month") {
+      start = new Date(y, m, 1);
+      const sameDay = Math.min(at.getDate(), new Date(y, m, 0).getDate());
+      prev = {
+        start: new Date(y, m - 1, 1),
+        end: new Date(y, m - 1, sameDay, at.getHours(), at.getMinutes(), at.getSeconds()),
+      };
+    } else if (period === "last-month" || period === "last-3-months") {
+      const months = period === "last-month" ? 1 : 3;
+      start = new Date(y, m - months, 1);
+      end = endOf(new Date(y, m, 1));
+      prev = { start: new Date(y, m - 2 * months, 1), end: endOf(start) };
+    } else if (period === "year") {
+      start = new Date(y, 0, 1);
+      prev = {
+        start: new Date(y - 1, 0, 1),
+        end: new Date(y - 1, m, at.getDate(), at.getHours(), at.getMinutes(), at.getSeconds()),
+      };
+    } else if (period === "last-year") {
+      start = new Date(y - 1, 0, 1);
+      end = endOf(new Date(y, 0, 1));
+      prev = { start: new Date(y - 2, 0, 1), end: endOf(start) };
+    } else {
+      if (custom) {
+        start = custom[0];
+        end = new Date(Math.min(at, endOf(addDays(custom[1], 1))));
+        if (start > end) start = startOfDay(end);
+      } else {
+        start = addDays(today, 1 - (ROLLING_DAYS[period] || 90));
+      }
+      const span = Math.round((startOfDay(end) - start) / DAY_MS) + 1;
+      prev = { start: addDays(start, -span), end: addDays(end, -span) };
     }
-    const weeks = Number(period);
-    const start = addDays(thisWeek, -7 * (weeks - 1));
+
+    const days = Math.round((startOfDay(end) - start) / DAY_MS) + 1;
+    if (prev) {
+      const grace = Math.max(DAY_MS, (prev.end - prev.start) / 10);
+      if (firstTs == null || firstTs > prev.start.getTime() + grace) prev = null;
+    }
     return {
       start,
       end,
-      weeks,
-      prev: { start: addDays(start, -7 * weeks), end: addDays(end, -7 * weeks) },
+      days,
+      // Never under one, so a two-day-old month doesn't read as "7 per week".
+      weeks: Math.max(1, days / 7),
+      running: end.getTime() === at.getTime(),
+      prev,
     };
   }
 
@@ -529,11 +601,14 @@
     );
   }
 
-  // Training load per calendar week or month, split by movement region.
+  // Training load per day, calendar week or month, split by movement region.
+  // `partial` marks a week or month that the window only covers part of.
   function timeline(ds, start, end, granularity = "week") {
     const monthly = granularity === "month";
+    const daily = granularity === "day";
     const keyOf = (ts) => {
       const d = new Date(ts);
+      if (daily) return dayKey(d);
       return monthly
         ? dayKey(new Date(d.getFullYear(), d.getMonth(), 1))
         : dayKey(startOfWeek(d));
@@ -544,12 +619,12 @@
     while (cursor <= end) {
       const next = monthly
         ? new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
-        : addDays(cursor, 7);
+        : addDays(cursor, daily ? 1 : 7);
       const bucket = {
         key: dayKey(cursor),
         start: cursor,
         end: addDays(next, -1),
-        inProgress: next > end,
+        partial: !daily && (cursor < start || next.getTime() - 1 > +end),
         sets: 0,
         volume: 0,
         workouts: 0,
@@ -740,13 +815,12 @@
 
   // ---------- highlights ----------
 
-  const DAY_MS = 86400000;
   const MAIN_REGIONS = ["push", "pull", "legs", "core"];
   const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
 
   /**
    * The few things most worth knowing about a period, as plain data for the
-   * page to word. `prev` is the comparison window from rangeFor(), or null.
+   * page to word. `prev` is the comparison window from periodRange(), or null.
    * Kinds, in the order returned:
    *   quiet     a movement group not trained for 2+ weeks while training went on
    *   shift     a movement group's sets moved 30%+ against the prior period
@@ -832,7 +906,8 @@
         };
       }
 
-      const all = exercise.sessions;
+      // Nothing after the period: a past period reads as it stood then.
+      const all = exercise.sessions.filter((session) => session.ts <= endMs);
       const last = all[all.length - 1];
       if (all.length < 6 || last.ts < endMs - 21 * DAY_MS) return;
       let best = all[0];
@@ -948,7 +1023,9 @@
     parsePayload,
     fetchDrive,
     build,
-    rangeFor,
+    PERIOD_IDS,
+    isPeriod,
+    periodRange,
     summarize,
     timeline,
     muscles,

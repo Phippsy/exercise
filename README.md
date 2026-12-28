@@ -173,9 +173,19 @@ exercise. In the installed iOS app the page opens inside the app.
   session by week with its sets.
 - **Benchmarks**: whether a reduced training dose is holding your strength,
   body weight and fitness. See [Maintenance benchmarks](#maintenance-benchmarks).
+- **Report**: one page to hand to your trainer. See [Trainer report](#trainer-report).
 
-Use the period buttons (4 wk to All) to change the window. Weeks run Monday
-to Sunday in local time, matching the weekly programme dashboard.
+The period buttons (30 d to All) cover the usual windows. The dates button
+next to them opens more presets (last 7 days, this month, last full month,
+last 3 full months, this year, last year) and two date pickers for any other
+range. The choice applies to every tab except Benchmarks and is remembered.
+
+Days are whole local days and today counts as one. Each period is compared
+with the same number of days before it, or with the month, three months or
+year before for the calendar presets; while a period is still running, the
+comparison stops at the same point. There is no comparison when logging began
+part-way through the earlier period. Weeks in the charts run Monday to Sunday,
+so the first and last bars can be part weeks (shown faded).
 
 **What stands out** lists up to five findings for the chosen period:
 
@@ -186,6 +196,33 @@ to Sunday in local time, matching the weekly programme dashboard.
 | An exercise is up N% | Best set (bodyweight) or estimated 1RM (weighted), averaged over the first two and last two sessions, rose 5% or more across 4+ sessions |
 | An exercise has levelled off | 6+ sessions in total, trained in the last 3 weeks, and no new best in the last 4+ sessions |
 | Exercises dropped out | Trained 3+ times in the prior period and not at all in this one |
+
+### Trainer report
+
+The **Report** tab sums up any period on one page:
+
+| Section | What it shows |
+| --- | --- |
+| Summary and totals | Workouts, training days, sets, reps, volume and new bests, with the change from the period before |
+| Strength benchmarks | Each lift chosen on the Benchmarks tab: where it stood going into the period, where it is now, and the change since your baseline date |
+| Sets, reps and loads | The eight exercises trained most often: sessions, sets, total reps, reps a set, best set and trend |
+| Sets per week, training mix, personal bests | Consistency, push / pull / legs / core split, rep ranges, and the biggest new bests |
+| Body and recovery | Body weight, resting heart rate, VO₂ max and check-ins from the period. Untick it to leave it out |
+| Worth talking about | Gaps, plateaus and dropped exercises from **What stands out** |
+| Note | Anything you type for your trainer. Kept on this device only |
+
+**Share picture** (phone) or **Save picture** (computer) makes a PNG of the
+page; **Print or PDF** fits it to one sheet of A4. On a phone the tab itself
+is stacked for reading, but the picture always uses the page layout.
+
+"Going in" is the middle value of the last three sessions before the period,
+and "now" the middle of the last three in it, so one good or bad day doesn't
+decide it. Up or down means 5% or more, as on the Benchmarks tab. Sessions
+after the period are ignored, so last month's strength figures don't change
+as you keep training.
+
+`report-data.js` holds the figures (no DOM, runs in Node), `report.js` the
+layout, and `report-image.js` draws the picture on a canvas.
 
 ### Where the data comes from
 
@@ -212,7 +249,7 @@ for other views. It has no DOM dependency, so it works in a browser
 const WD = require("./workout-data.js");
 const ds = WD.build(WD.parsePayload(JSON.parse(backupFileText)));
 
-const range = WD.rangeFor(12, new Date(), ds.firstTs); // last 12 weeks
+const range = WD.periodRange("90", new Date(), ds.firstTs); // or "last-month", "custom:2026-11-01:2026-11-30"
 WD.summarize(ds, range.start, range.end);     // workouts, sets, volume, PRs
 WD.timeline(ds, range.start, range.end);      // per-week load by movement group
 WD.muscles(ds, range.start, range.end);       // sets per muscle
@@ -237,7 +274,9 @@ How figures are derived:
 
 ```bash
 node --test scripts/workout-data.test.mjs   # connector
+node --test scripts/report-data.test.mjs    # trainer report figures
 node scripts/insights-smoke-test.mjs        # page, needs the local server
+node scripts/report-smoke-test.mjs          # Report tab, needs the local server
 ```
 
 ## Maintenance benchmarks

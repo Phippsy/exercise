@@ -68,10 +68,14 @@ function buildTraining() {
 }
 
 const training = buildTraining();
-const since = (weeks) => MONDAY.getTime() - (weeks - 1) * 7 * DAY;
+const TODAY = new Date("2026-12-09T00:00:00Z").getTime();
+const since = (days) => TODAY - (days - 1) * DAY;
 // Counted straight from the fixture, independently of workout-data.js.
-function expected(weeks) {
-  const inRange = training.sessions.filter((s) => new Date(s.date).getTime() >= since(weeks));
+function expected(days, until = Infinity) {
+  const inRange = training.sessions.filter((s) => {
+    const ts = new Date(s.date).getTime();
+    return ts >= since(days) && ts < until;
+  });
   return {
     sets: inRange.reduce((n, s) => n + s.sets.length, 0),
     workouts: new Set(inRange.map((s) => `${s.date.slice(0, 10)}|${s.workoutId}`)).size,
@@ -132,10 +136,12 @@ try {
   let { page } = phone;
   await page.locator("#insLoadChart svg").waitFor();
   assert.match(await page.locator("#insSource").innerText(), /^This device · [\d,]+ sets in \d+ workouts · 9 Mar 2026 to 9 Dec 2026$/);
-  assert.equal(number(await kpi(page, 0)), expected(12).workouts);
-  assert.equal(number(await kpi(page, 2)), expected(12).sets);
-  assert.equal(await page.locator("#insLoadChart .ins-bar").count(), 12);
-  assert.equal(await page.locator("#insLoadChart .ins-bar.is-partial").count(), 1);
+  assert.equal(number(await kpi(page, 0)), expected(90).workouts);
+  assert.equal(number(await kpi(page, 2)), expected(90).sets);
+  // 90 days from Friday 11 September: part weeks at both ends.
+  assert.equal(await page.locator("#insDatesLabel").innerText(), "11 Sept to 9 Dec 2026");
+  assert.equal(await page.locator("#insLoadChart .ins-bar").count(), 14);
+  assert.equal(await page.locator("#insLoadChart .ins-bar.is-partial").count(), 2);
   assert.ok((await page.locator("#insHeatmap .ins-heat").count()) > 100);
   assert.ok((await page.locator(".ins-bar-row").count()) >= 5, "muscle balance lists muscles");
   assert.ok((await page.locator(".ins-prs li").count()) > 0, "overload in the fixture produces PRs");
@@ -157,16 +163,50 @@ try {
   assert.equal(await tip.isHidden(), true);
 
   // Period and metric switches re-aggregate.
-  await page.locator("#insPeriod button", { hasText: "4 wk" }).tap();
-  assert.equal(await page.locator("#insLoadChart .ins-bar").count(), 4);
-  assert.equal(number(await kpi(page, 2)), expected(4).sets);
+  await page.locator("#insPeriod button", { hasText: "30 d" }).tap();
+  assert.equal(await page.locator("#insLoadChart .ins-bar").count(), 5);
+  assert.equal(number(await kpi(page, 2)), expected(30).sets);
   await page.locator("#insPeriod button", { hasText: "All" }).tap();
-  assert.equal(number(await kpi(page, 2)), expected(60).sets);
+  assert.equal(number(await kpi(page, 2)), expected(400).sets);
   assert.equal(await page.locator("#insLoadChart .ins-bar").count(), 40);
   await page.locator('[data-seg="loadMetric"] button', { hasText: "Volume" }).tap();
   assert.match(await page.locator("#insLoadChart svg").getAttribute("aria-label"), /^Volume per week/);
   await assertFits(page, "iPhone overview, all time");
-  await page.locator("#insPeriod button", { hasText: "12 wk" }).tap();
+  await page.locator("#insPeriod button", { hasText: "90 d" }).tap();
+
+  // ---- iPhone: presets and date pickers ----
+  const dates = page.locator("#insDates");
+  await dates.locator("summary").tap();
+  await assertFits(page, "iPhone dates panel");
+  const panelBox = await page.locator("#insDatesPanel").boundingBox();
+  assert.ok(panelBox.x >= 0 && panelBox.x + panelBox.width <= 393, "dates panel stays on screen");
+  await page.screenshot({ path: new URL("insights-iphone-dates.png", screenshots).pathname });
+  await dates.locator("[data-period]", { hasText: "Last full month" }).tap();
+  assert.equal(await dates.getAttribute("open"), null, "choosing a preset closes the panel");
+  assert.equal(await page.locator("#insDatesLabel").innerText(), "1 Nov to 30 Nov 2026");
+  const november = [39, TODAY - 8 * DAY]; // 1 November is 39 days back, today included
+  assert.equal(number(await kpi(page, 2)), expected(...november).sets);
+  assert.match(await page.locator("#insMain > .ins-kpis .ins-kpi-sub").first().innerText(), /October$/);
+  await dates.locator("summary").tap();
+  assert.equal(await page.locator('#insDatesForm [name="from"]').inputValue(), "2026-11-01", "pickers start from the current period");
+  await page.locator('#insDatesForm [name="from"]').fill("2026-11-20");
+  await page.locator('#insDatesForm [name="to"]').fill("2026-11-10");
+  await page.locator("#insDatesForm button").tap();
+  assert.match(await page.locator("#insDatesError").innerText(), /before the second/);
+  await page.locator('#insDatesForm [name="to"]').fill("2026-11-30");
+  await page.locator("#insDatesForm button").tap();
+  assert.equal(await page.locator("#insDatesLabel").innerText(), "20 Nov to 30 Nov 2026");
+  assert.equal(number(await kpi(page, 2)), expected(20, TODAY - 8 * DAY).sets);
+  assert.equal(await page.locator('#insPeriod [aria-pressed="true"]').count(), 0);
+  await page.reload();
+  await page.locator("#insLoadChart svg").waitFor();
+  assert.equal(await page.locator("#insDatesLabel").innerText(), "20 Nov to 30 Nov 2026", "custom dates are remembered");
+  // A period saved by an older version carries over.
+  await page.evaluate(() => localStorage.setItem("insightsPeriod", "4"));
+  await page.reload();
+  await page.locator("#insLoadChart svg").waitFor();
+  assert.equal(await page.locator('#insPeriod [aria-pressed="true"]').innerText(), "30 d");
+  await page.locator("#insPeriod button", { hasText: "90 d" }).tap();
 
   // ---- iPhone: exercises (list and detail are separate screens) ----
   await page.locator(".ins-tabs a", { hasText: "Exercises" }).tap();
@@ -174,7 +214,7 @@ try {
   await rows.first().waitFor();
   const allRows = await rows.count();
   assert.ok(allRows >= 12);
-  assert.equal(await page.locator("#insExCount").innerText(), `${allRows} exercises trained in the last 12 wk`);
+  assert.equal(await page.locator("#insExCount").innerText(), `${allRows} exercises trained in the last 90 days`);
   assert.equal(await page.locator("#insExDetail").isVisible(), false);
   await page.locator("#insSearch").fill("curl");
   assert.ok((await rows.count()) < allRows && (await rows.count()) > 0);
@@ -201,7 +241,7 @@ try {
   // ---- iPhone: log ----
   await page.locator(".ins-tabs a", { hasText: "Log" }).tap();
   await page.locator(".ins-day").first().waitFor();
-  assert.equal(await page.locator(".ins-day").count(), expected(12).workouts);
+  assert.equal(await page.locator(".ins-day").count(), expected(90).workouts);
   await page.locator(".ins-day summary").first().tap();
   assert.ok((await page.locator(".ins-day[open] li").count()) >= 5);
   await assertFits(page, "iPhone log");
@@ -254,7 +294,7 @@ try {
   await shot(page, "insights-desktop-overview-light.png");
 
   // ---- Google Drive source (read-only), with Google stubbed out ----
-  const driveSessions = training.sessions.filter((s) => new Date(s.date).getTime() >= since(4));
+  const driveSessions = training.sessions.filter((s) => new Date(s.date).getTime() >= since(30));
   let driveStatus = 200;
   const driveCalls = [];
   await desktop.context.route("https://www.googleapis.com/**", (route) => {
@@ -283,17 +323,17 @@ try {
   assert.match(await page.locator("#insSource").innerText(), /^Google Drive \(last synced from iPhone\) · /);
   assert.deepEqual([...new Set(driveCalls)], ["Bearer test-token"]);
   await page.locator("#insPeriod button", { hasText: "All" }).click();
-  assert.equal(number(await kpi(page, 2)), expected(4).sets, "figures now come from the Drive copy");
+  assert.equal(number(await kpi(page, 2)), expected(30).sets, "figures now come from the Drive copy");
   assert.equal(await page.evaluate(() => localStorage.getItem("workoutSessions").length), localBefore, "Drive view never overwrites local data");
   driveStatus = 401;
   await page.locator("#insMenu summary").click();
   await page.locator("#insDriveBtn").click();
   await page.waitForFunction(() => /expired/.test(document.querySelector("#insSource").textContent));
   assert.equal(await page.evaluate(() => localStorage.getItem("driveAccessToken")), null);
-  assert.equal(number(await kpi(page, 2)), expected(4).sets, "a failed load keeps the current data");
+  assert.equal(number(await kpi(page, 2)), expected(30).sets, "a failed load keeps the current data");
   await page.locator("#insMenu summary").click();
   await page.locator('.ins-menu-item[data-source="local"]').click();
-  assert.equal(number(await kpi(page, 2)), expected(60).sets);
+  assert.equal(number(await kpi(page, 2)), expected(400).sets);
   errors.length = 0; // the stubbed 401 is logged by the browser as a failed request
   await page.evaluate(() => localStorage.setItem("theme", "dark"));
   await page.reload();
@@ -312,7 +352,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#insSource").classList.contains("is-error"));
   assert.match(await page.locator("#insSource").innerText(), /Couldn't read notes\.json/);
   await page.locator("#insFileInput").setInputFiles(exportFile);
-  // The export is from January: nothing in the last 12 weeks, so offer all time.
+  // The export is from January: nothing in the last 90 days, so offer all time.
   await page.locator('[data-period="all"]').click();
   await page.locator("#insLoadChart svg").waitFor();
   assert.match(await page.locator("#insSource").innerText(), /^workout-session-1-push-arms-back-2026-01-26\.json · 28 sets in 1 workout/);

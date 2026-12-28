@@ -52,6 +52,21 @@ with numbers counted straight from that fixture, and fails on any horizontal
 overflow at 320/375/393/1280px. Screenshots land in
 `.screenshots/<browser>/insights-*.png` — view them before shipping.
 
+### Report tab
+
+The Report tab (`report.js`, `report-data.js`, `report-image.js`) reads both
+data files, so run its checks after a change to any of those, to
+`workout-data.js` or to `benchmark-data.js`:
+
+```bash
+node --test scripts/report-data.test.mjs     # figures, no browser
+node scripts/report-smoke-test.mjs           # needs the local server; BROWSER=webkit for Safari's engine
+```
+
+`report-image.js` draws only what the report uses. Pseudo-elements, shadows,
+gradients, images and letter-spacing do not reach the picture, so avoid them
+inside `.rp-page`. The smoke test compares the picture with the page.
+
 ### Benchmarks tab
 
 The Benchmarks tab (`benchmarks.js`, `benchmark-data.js`) and the
@@ -115,7 +130,8 @@ Examples:
    - `<script src="app.js?v=X.X.X"></script>`
 4. Increment the version appropriately
 5. `insights.html` loads `styles.css`, `insights.css`, `drive-auth.js`,
-   `workout-data.js`, `benchmark-data.js`, `benchmarks.js` and `insights.js`
+   `workout-data.js`, `benchmark-data.js`, `benchmarks.js`, `report-data.js`,
+   `report-image.js`, `report.js` and `insights.js`
    with the same `?v=` parameter, and `index.html` also loads `drive-auth.js`
    and `benchmark-data.js`. Set every one to the new version whenever any of
    those files changes
@@ -123,7 +139,11 @@ Examples:
 
 ### Current Version
 
-**Current Version: 1.34.0** (as of 2026-12-17)
+**Current Version: 1.35.0** (as of 2026-12-28)
+
+- 1.35.0: Any dates on the insights page, and a one-page report for a trainer.
+  Dates: the period buttons are now 30 d, 90 d, 6 mo, 1 yr and All, and a dates button opens more presets (last 7 days, this month, last full month, last 3 full months, this year, last year) and two date pickers. `WorkoutData.periodRange()` replaces `rangeFor()`: windows are whole local days instead of Monday-aligned weeks, and carry a like-for-like comparison window. The comparison is dropped unless logging had begun within its first tenth. Saved periods from older versions are carried over (4 wk becomes 30 days, 12 wk becomes 90). `timeline()` marks part weeks with `partial` (was `inProgress`) and has a `day` scale. A plateau in "What stands out" no longer looks past the end of the period.
+  Report: new tab with totals, the strength benchmarks across the chosen period and since the baseline date, sets / reps / best set for the most-trained exercises, weekly sets, training mix, rep ranges, new bests, body figures (optional), talking points and a free-text note. "Share picture" opens the share sheet with a PNG (a download on computers); "Print or PDF" fits one A4 sheet in light colours. The note and the body-figures choice live in a device-only `insightsReport` localStorage key; they are not synced.
 
 - 1.34.0: Google Drive sync that looks after itself.
   Sign-in: new `drive-auth.js` (`window.DriveAuth`), loaded by both pages, owns the Google token. The token and its expiry are now kept in localStorage instead of sessionStorage, so closing the tab or the installed app no longer signs you out; it lasts until Google's one-hour limit. The Google account is remembered and passed as `login_hint`, so renewing skips the account chooser. A silent renewal is tried when the app opens, when it comes back into view and when the hour runs out. There is still no refresh token (that needs a server), and Safari / the installed iOS app usually block the silent renewal, so after an hour away expect one tap.

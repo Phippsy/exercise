@@ -130,17 +130,62 @@ test("workout days merge sessions with history, including summary-only entries",
   assert.equal(WD.muscles(ds, 0, Date.now()).find((m) => m.muscle === "Quads").region, "legs");
 });
 
-test("rangeFor is week-aligned and compares against a like-for-like prior window", () => {
-  const now = new Date("2026-03-18T15:00:00Z"); // a Wednesday
-  const range = WD.rangeFor(4, now, null);
-  assert.equal(WD.dayKey(range.start), "2026-02-23");
-  assert.equal(WD.dayKey(range.prev.start), "2026-01-26");
-  assert.equal(range.prev.end.toISOString(), "2026-02-18T15:00:00.000Z");
-  const all = WD.rangeFor("all", now, new Date("2026-03-05T08:00:00Z").getTime());
-  assert.deepEqual([WD.dayKey(all.start), all.weeks, all.prev], ["2026-03-02", 3, null]);
+const at = (iso) => new Date(iso).getTime();
+// [first day, last day, days, prior first day, prior last day]
+const span = (period, now, firstTs = at("2020-01-01T09:00:00Z")) => {
+  const r = WD.periodRange(period, new Date(now), firstTs);
+  return [r.start, r.end, r.days, r.prev && r.prev.start, r.prev && r.prev.end].map((v) =>
+    v instanceof Date ? WD.dayKey(v) : v);
+};
+
+test("periodRange counts whole days back from today and compares like for like", () => {
+  const now = "2026-03-18T15:00:00Z";
+  assert.deepEqual(span("30", now), ["2026-02-17", "2026-03-18", 30, "2026-01-18", "2026-02-16"]);
+  const range = WD.periodRange("30", new Date(now), at("2020-01-01T09:00:00Z"));
+  assert.equal(range.running, true);
+  // Today is only part over, so the prior window stops at the same time of day.
+  assert.equal(range.prev.end.toISOString(), "2026-02-16T15:00:00.000Z");
+  assert.equal(range.start.toISOString(), "2026-02-17T00:00:00.000Z");
+  assert.deepEqual(span("all", now, at("2026-03-05T08:00:00Z")), ["2026-03-05", "2026-03-18", 14, null, null]);
+  // Across the clocks going forward on 29 March: still whole local days.
+  assert.deepEqual(span("7", "2026-04-01T09:00:00Z"), ["2026-03-26", "2026-04-01", 7, "2026-03-19", "2026-03-25"]);
 });
 
-test("timeline keeps empty weeks, splits by region and flags the week in progress", () => {
+test("periodRange calendar presets use whole months and years", () => {
+  assert.deepEqual(span("last-month", "2026-03-18T15:00:00Z"), ["2026-02-01", "2026-02-28", 28, "2026-01-01", "2026-01-31"]);
+  assert.deepEqual(span("last-month", "2026-01-05T15:00:00Z"), ["2025-12-01", "2025-12-31", 31, "2025-11-01", "2025-11-30"]);
+  assert.deepEqual(span("last-3-months", "2026-03-18T15:00:00Z"), ["2025-12-01", "2026-02-28", 90, "2025-09-01", "2025-11-30"]);
+  // 31 March has no counterpart in February: compare with all of February.
+  assert.deepEqual(span("month", "2026-03-31T15:00:00Z"), ["2026-03-01", "2026-03-31", 31, "2026-02-01", "2026-02-28"]);
+  assert.deepEqual(span("year", "2026-03-18T15:00:00Z"), ["2026-01-01", "2026-03-18", 77, "2025-01-01", "2025-03-18"]);
+  assert.deepEqual(span("last-year", "2026-03-18T15:00:00Z"), ["2025-01-01", "2025-12-31", 365, "2024-01-01", "2024-12-31"]);
+});
+
+test("periodRange takes any two dates, both included, and never runs past now", () => {
+  const now = "2026-03-18T15:00:00Z";
+  assert.deepEqual(span("custom:2026-02-10:2026-02-19", now), ["2026-02-10", "2026-02-19", 10, "2026-01-31", "2026-02-09"]);
+  assert.deepEqual(span("custom:2026-02-10:2026-02-10", now), ["2026-02-10", "2026-02-10", 1, "2026-02-09", "2026-02-09"]);
+  assert.deepEqual(span("custom:2026-03-10:2026-12-31", now).slice(0, 3), ["2026-03-10", "2026-03-18", 9]);
+  const custom = WD.periodRange("custom:2026-02-10:2026-02-19", new Date(now), 0);
+  assert.deepEqual([custom.running, custom.end.toISOString()], [false, "2026-02-19T23:59:59.999Z"]);
+  for (const bad of ["custom:2026-02-19:2026-02-10", "custom:2026-02-31:2026-03-10", "custom:x", "12", "", null]) {
+    assert.equal(WD.isPeriod(bad), false, String(bad));
+  }
+  assert.ok(WD.isPeriod("custom:2026-02-10:2026-02-10") && WD.PERIOD_IDS.every(WD.isPeriod));
+});
+
+test("periodRange drops a comparison that logging does not cover", () => {
+  const now = new Date("2026-03-18T15:00:00Z");
+  const prior = (first) => {
+    return Boolean(WD.periodRange("30", now, at(first)).prev);
+  };
+  assert.equal(prior("2026-01-18T09:00:00Z"), true);
+  assert.equal(prior("2026-01-20T09:00:00Z"), true);
+  assert.equal(prior("2026-02-01T09:00:00Z"), false);
+  assert.equal(prior("2026-02-17T09:00:00Z"), false);
+});
+
+test("timeline keeps empty weeks, splits by region and flags part weeks", () => {
   const ds = WD.build({
     sessions: [
       session("2026-03-02T12:00:00Z", "Row", [[10, 40], [10, 40]]),
@@ -149,9 +194,9 @@ test("timeline keeps empty weeks, splits by region and flags the week in progres
     ],
   });
   const now = new Date("2026-03-18T15:00:00Z");
-  const range = WD.rangeFor(3, now, ds.firstTs);
+  const range = WD.periodRange("custom:2026-03-02:2026-03-18", now, ds.firstTs);
   const weeks = WD.timeline(ds, range.start, range.end);
-  assert.deepEqual(weeks.map((w) => [w.key, w.sets, w.workouts, w.inProgress]), [
+  assert.deepEqual(weeks.map((w) => [w.key, w.sets, w.workouts, w.partial]), [
     ["2026-03-02", 3, 1, false],
     ["2026-03-09", 0, 0, false],
     ["2026-03-16", 1, 1, true],
@@ -162,6 +207,12 @@ test("timeline keeps empty weeks, splits by region and flags the week in progres
   assert.deepEqual(months.map((m) => [m.key, m.sets]), [
     ["2026-01-01", 0], ["2026-02-01", 0], ["2026-03-01", 4],
   ]);
+  assert.deepEqual(months.map((m) => m.partial), [true, false, true]);
+  // A whole month that has ended is not "part of the month".
+  const feb = WD.periodRange("custom:2026-02-01:2026-02-28", now, ds.firstTs);
+  assert.deepEqual(WD.timeline(ds, feb.start, feb.end, "month").map((m) => m.partial), [false]);
+  const days = WD.timeline(ds, new Date("2026-03-01T00:00:00Z"), new Date("2026-03-03T09:00:00Z"), "day");
+  assert.deepEqual(days.map((d) => [d.key, d.sets]), [["2026-03-01", 0], ["2026-03-02", 3], ["2026-03-03", 0]]);
 });
 
 test("weekStreak ignores a week that has only just started", () => {
@@ -209,7 +260,8 @@ test("highlights pick out quiet groups, shifts, progress, plateaus and dropped e
     ...[23, 21].map((d) => session(day(d), "Squat", [[5, 60], [5, 60]], leg)),
   ];
   const ds = WD.build({ sessions });
-  const range = WD.rangeFor(4, now, ds.firstTs);
+  const range = WD.periodRange("custom:2026-03-02:2026-03-25", now, ds.firstTs);
+  range.prev = { start: new Date("2026-02-02T00:00:00Z"), end: new Date("2026-02-25T12:00:00Z") };
   const items = WD.highlights(ds, range.start, range.end, range.prev);
   assert.deepEqual(items.map((item) => item.kind), ["quiet", "shift", "improved", "plateau", "dropped"]);
   const [quiet, shift, improved, plateau, dropped] = items;
@@ -226,6 +278,12 @@ test("highlights pick out quiet groups, shifts, progress, plateaus and dropped e
   assert.deepEqual(
     WD.highlights(ds, range.start, range.end, null).map((item) => item.kind),
     ["quiet", "improved", "plateau"],
+  );
+  // A best set after the period ended doesn't undo the plateau within it.
+  const later = WD.build({ sessions: [...sessions, session("2026-04-02T12:00:00Z", "Row", [[10, 80]])] });
+  assert.deepEqual(
+    WD.highlights(later, range.start, range.end, null).find((item) => item.kind === "plateau"),
+    plateau,
   );
   assert.deepEqual(WD.highlights(WD.build({}), range.start, range.end, range.prev), []);
 });

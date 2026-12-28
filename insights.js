@@ -9,14 +9,31 @@
   const main = $("#insMain");
   const tooltip = $("#insTooltip");
 
-  const PERIODS = [
-    { id: "4", label: "4 wk" },
-    { id: "12", label: "12 wk" },
-    { id: "26", label: "6 mo" },
-    { id: "52", label: "1 yr" },
-    { id: "all", label: "All" },
+  // One tap in the toolbar; every period is also in the dates panel.
+  const QUICK_PERIODS = [
+    ["30", "30 d"],
+    ["90", "90 d"],
+    ["182", "6 mo"],
+    ["365", "1 yr"],
+    ["all", "All"],
   ];
-  const TABS = ["overview", "exercises", "log", "benchmarks"];
+  const PERIOD_NAMES = {
+    7: "Last 7 days",
+    30: "Last 30 days",
+    90: "Last 90 days",
+    182: "Last 6 months",
+    365: "Last 12 months",
+    month: "This month",
+    "last-month": "Last full month",
+    "last-3-months": "Last 3 full months",
+    year: "This year",
+    "last-year": "Last year",
+    all: "All time",
+  };
+  const DEFAULT_PERIOD = "90";
+  // What the week-based periods saved before 1.35.0 are called now.
+  const OLD_PERIODS = { 4: "30", 12: "90", 26: "182", 52: "365" };
+  const TABS = ["overview", "exercises", "log", "benchmarks", "report"];
   const SORTS = {
     sessions: ["Most trained", (a, b) => b.sessions - a.sessions || b.lastTs - a.lastTs],
     recent: ["Recently trained", (a, b) => b.lastTs - a.lastTs],
@@ -43,7 +60,7 @@
     weight: null,
     source: { type: "local" },
     status: null,
-    period: "12",
+    period: DEFAULT_PERIOD,
     tab: "overview",
     exercise: null,
     loadMetric: "sets",
@@ -107,10 +124,42 @@
 
   const exerciseHref = (key) => `#exercises/${encodeURIComponent(key)}`;
   const isWide = () => window.innerWidth >= 900;
-  const periodLabel = () => PERIODS.find((p) => p.id === state.period).label;
 
   function currentRange() {
-    return WD.rangeFor(state.period, new Date(), state.ds.firstTs);
+    return WD.periodRange(state.period, new Date(), state.ds.firstTs);
+  }
+
+  // "1 Nov to 30 Nov 2026", with the year on both ends only if they differ.
+  function rangeText({ start, end }) {
+    if (WD.dayKey(start) === WD.dayKey(end)) return fmtDate(start, { year: true });
+    return `${fmtDate(start, { year: start.getFullYear() !== end.getFullYear() })} to ${fmtDate(end, { year: true })}`;
+  }
+
+  // The current period in a sentence: "trained <inWords>", "against 40 in
+  // <prior>", "vs <priorShort>".
+  function periodWords(range) {
+    const month = (date) => date.toLocaleDateString("en-GB", { month: "long" });
+    const days = `prior ${plural(range.days, "day")}`;
+    const words = { inWords: `from ${rangeText(range)}`, prior: `the ${days}`, priorShort: days };
+    const named = (inWords, prior, priorShort = prior) => ({ inWords, prior, priorShort });
+    switch (state.period) {
+      case "all":
+        return named("so far", "", "");
+      case "month":
+        return named("this month", range.prev ? `the same days of ${month(range.prev.start)}` : "", range.prev ? month(range.prev.start) : "");
+      case "last-month":
+        return named(`in ${month(range.start)}`, range.prev ? month(range.prev.start) : "");
+      case "last-3-months":
+        return named("in the last 3 full months", "the 3 months before", "3 mo before");
+      case "year":
+        return named("this year", "the same dates last year", "last year");
+      case "last-year":
+        return named(`in ${range.start.getFullYear()}`, String(range.start.getFullYear() - 1));
+      default:
+        return PERIOD_NAMES[state.period]
+          ? { ...words, inWords: `in the ${PERIOD_NAMES[state.period].toLowerCase()}` }
+          : words;
+    }
   }
 
   // ---------- tooltip ----------
@@ -224,7 +273,7 @@
             : `<rect class="ins-c-${region.key}" x="${x}" y="${y1}" width="${barW}" height="${h}"/>`;
       });
       bars +=
-        `<g class="ins-bar${bucket.inProgress ? " is-partial" : ""}" data-i="${i}">${segments}` +
+        `<g class="ins-bar${bucket.partial ? " is-partial" : ""}" data-i="${i}">${segments}` +
         `<rect class="ins-hit" x="${m.left + band * i}" y="${m.top}" width="${band}" height="${innerH}"/></g>`;
 
       const previous = buckets[i - 1];
@@ -267,7 +316,7 @@
       return {
         el: group,
         html:
-          `<strong>${title}${bucket.inProgress ? " (in progress)" : ""}</strong>` +
+          `<strong>${title}${bucket.partial ? ` (part of the ${monthly ? "month" : "week"})` : ""}</strong>` +
           `<span>${fmtInt(bucket[metric])} ${unit} · ${plural(bucket.workouts, "workout")}</span>` +
           (rows ? `<ul>${rows}</ul>` : ""),
       };
@@ -457,11 +506,12 @@
   const METRIC_PHRASE = { e1rm: ["Estimated 1RM", "kg"], maxReps: ["Best set", "reps"] };
 
   // Turns the connector's findings into { tone, title, detail, href }.
-  function describeHighlight(item) {
+  function describeHighlight(item, range) {
+    const words = periodWords(range);
     if (item.kind === "quiet") {
       return {
         tone: "down",
-        title: `No ${REGION_WORK[item.region]} work for ${item.days} days`,
+        title: `No ${REGION_WORK[item.region]} work for ${range.running ? "" : "the last "}${item.days} days${range.running ? "" : " of the period"}`,
         detail: `Last trained ${fmtDate(item.lastTs, { weekday: true })}. It made up ${Math.round(item.share * 100)}% of your sets in this period.`,
       };
     }
@@ -470,7 +520,7 @@
       return {
         tone: up ? "up" : "down",
         title: `${REGION_LABELS[item.region]} work is ${up ? "up" : "down"} ${Math.abs(Math.round(item.change * 100))}%`,
-        detail: `${plural(item.sets, "set")}, against ${fmtInt(item.prevSets)} in the prior ${periodLabel()}.`,
+        detail: `${plural(item.sets, "set")}, against ${fmtInt(item.prevSets)} in ${words.prior}.`,
       };
     }
     if (item.kind === "improved") {
@@ -496,20 +546,22 @@
     return {
       tone: "flat",
       title: item.count === 1 ? `${names[0]} dropped out` : `${item.count} exercises dropped out`,
-      detail: `Trained in the prior ${periodLabel()} but not since${item.count === 1 ? "" : `: ${names.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`}.`,
+      detail: `Trained in ${words.prior} but not in this period${item.count === 1 ? "" : `: ${names.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`}.`,
       href: item.count === 1 ? exerciseHref(item.exercises[0].key) : null,
     };
   }
 
   function highlightsCard(range) {
-    const items = WD.highlights(state.ds, range.start, range.end, range.prev).map(describeHighlight);
+    const items = WD.highlights(state.ds, range.start, range.end, range.prev).map((item) =>
+      describeHighlight(item, range),
+    );
     if (!items.length) return "";
     const body = (item) =>
       `<i class="ins-hl-mark" aria-hidden="true"></i><span class="ins-hl-text"><strong>${esc(item.title)}</strong><span>${esc(item.detail)}</span></span>`;
     return `
       <section class="ins-card">
         <div class="ins-card-head">
-          <div><h2>What stands out</h2><p>Worked out from the last ${periodLabel()}${range.prev ? " and the period before it" : ""}</p></div>
+          <div><h2>What stands out</h2><p>Worked out from ${rangeText(range)}${range.prev ? " and the period before it" : ""}</p></div>
         </div>
         <ul class="ins-highlights">
           ${items
@@ -530,11 +582,12 @@
     const cur = WD.summarize(ds, range.start, range.end);
     const prev = range.prev && WD.summarize(ds, range.prev.start, range.prev.end);
     const streak = WD.weekStreak(ds, new Date());
+    const { priorShort } = periodWords(range);
     const delta = (key, fallback) => {
       if (!prev) return fallback;
       const diff = Math.round(cur[key] - prev[key]);
-      if (diff === 0) return `Same as prior ${periodLabel()}`;
-      return `${diff > 0 ? "▲" : "▼"} ${fmtBig(Math.abs(diff))} vs prior ${periodLabel()}`;
+      if (diff === 0) return `Same as ${priorShort}`;
+      return `${diff > 0 ? "▲" : "▼"} ${fmtBig(Math.abs(diff))} vs ${priorShort}`;
     };
     const tiles = [
       ["Workouts", fmtInt(cur.workouts), delta("workouts", `Since ${fmtDate(ds.firstTs, { year: true })}`)],
@@ -720,7 +773,7 @@
 
     $("#insExCount").textContent =
       visible.length === rows.length
-        ? `${plural(rows.length, "exercise")} trained in the last ${periodLabel()}`
+        ? `${plural(rows.length, "exercise")} trained ${periodWords(range).inWords}`
         : `${visible.length} of ${plural(rows.length, "exercise")}`;
     $("#insExList").innerHTML = visible.length
       ? visible
@@ -935,14 +988,19 @@
 
     // Benchmarks has its own baseline instead of the period filter. The tabs
     // stay visible with no workouts logged: Benchmarks is usable without any.
-    $("#insPeriod").hidden = !hasData || state.tab === "benchmarks";
+    const showPeriod = hasData && state.tab !== "benchmarks";
+    $("#insPeriod").hidden = !showPeriod;
+    $("#insDates").hidden = !showPeriod;
+    if (!showPeriod) $("#insDates").open = false;
     document.querySelectorAll(".ins-tabs a").forEach((link) => {
       if (link.dataset.tab === state.tab) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
-    $("#insPeriod").innerHTML = PERIODS.map(
-      (p) => `<button type="button" data-value="${p.id}" aria-pressed="${p.id === state.period}">${p.label}</button>`,
+    $("#insPeriod").innerHTML = QUICK_PERIODS.map(
+      ([id, label]) =>
+        `<button type="button" data-value="${id}" aria-pressed="${id === state.period}" aria-label="${PERIOD_NAMES[id]}">${label}</button>`,
     ).join("");
+    $("#insDatesLabel").textContent = rangeText(currentRange());
 
     const hasDrive = Boolean(localStorage.getItem("driveClientId"));
     $("#insDriveBtn").disabled = !hasDrive;
@@ -976,13 +1034,14 @@
     const anyInRange = state.ds.workoutDays.some((d) => d.ts >= range.start && d.ts <= range.end);
     if (!anyInRange) {
       main.innerHTML = emptyCard(
-        `Nothing logged in the last ${periodLabel()}`,
+        `Nothing logged ${periodWords(range).inWords}`,
         `The most recent workout in this data was ${fmtDate(state.ds.lastTs, { weekday: true, year: true })}.`,
         `<button type="button" class="btn-primary" data-period="all">Show all time</button>`,
       );
       return;
     }
-    if (state.tab === "exercises") renderExercises(range);
+    if (state.tab === "report") reportTab.render(range);
+    else if (state.tab === "exercises") renderExercises(range);
     else if (state.tab === "log") renderLog(range);
     else renderOverview(range);
   }
@@ -1176,10 +1235,17 @@
       setStatus("There are no logged sets to export yet.", true);
       return;
     }
-    const url = URL.createObjectURL(new Blob([WD.toCsv(state.ds)], { type: "text/csv" }));
+    download(
+      new Blob([WD.toCsv(state.ds)], { type: "text/csv" }),
+      `workout-sets-${WD.dayKey(new Date())}.csv`,
+    );
+  }
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `workout-sets-${WD.dayKey(new Date())}.csv`;
+    link.download = name;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -1191,7 +1257,41 @@
   function setPeriod(id) {
     state.period = id;
     localStorage.setItem("insightsPeriod", id);
+    $("#insDates").open = false;
     render();
+  }
+
+  // Filled in when opened, so the date fields start from the period on screen.
+  function renderDatesPanel() {
+    const range = currentRange();
+    const today = WD.dayKey(new Date());
+    const field = (name, label, value) =>
+      `<label class="bm-field"><span>${label}</span><input type="date" name="${name}" value="${value}" max="${today}" required /></label>`;
+    $("#insDatesPanel").innerHTML = `
+      <div class="ins-presets">${Object.entries(PERIOD_NAMES)
+        // Object keys that look like numbers come first, which is the order wanted.
+        .map(
+          ([id, name]) =>
+            `<button type="button" data-period="${id}" aria-pressed="${id === state.period}">${name}</button>`,
+        )
+        .join("")}</div>
+      <form class="ins-dates-form" id="insDatesForm" novalidate>
+        ${field("from", "From", WD.dayKey(range.start))}
+        ${field("to", "To", WD.dayKey(range.end))}
+        <button type="submit" class="btn-primary">Show these dates</button>
+        <p class="bm-notice is-error" id="insDatesError" role="alert"></p>
+      </form>`;
+  }
+
+  function submitDates(form) {
+    const from = form.elements.from.value;
+    const to = form.elements.to.value;
+    let problem = "";
+    if (!from || !to) problem = "Choose both dates.";
+    else if (from > to) problem = "The first date needs to be before the second.";
+    else if (from > WD.dayKey(new Date())) problem = "Those dates are in the future.";
+    $("#insDatesError").textContent = problem;
+    if (!problem) setPeriod(`custom:${from}:${to}`);
   }
 
   function readRoute() {
@@ -1245,6 +1345,19 @@
     }
   });
 
+  // On click, not `toggle`, which fires late enough to flash the old dates.
+  $("#insDates > summary").addEventListener("click", renderDatesPanel);
+  $("#insDatesPanel").addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitDates(event.target);
+  });
+  document.addEventListener("keydown", (event) => {
+    const dates = $("#insDates");
+    if (event.key !== "Escape" || !dates.open) return;
+    dates.open = false;
+    $("summary", dates).focus();
+  });
+
   $("#insFileInput").addEventListener("change", (event) => {
     const [file] = event.target.files;
     event.target.value = "";
@@ -1255,6 +1368,8 @@
     if (!event.target.closest(".ins-chart")) hideTooltip();
     const menu = $("#insMenu");
     if (menu.open && !event.target.closest("#insMenu")) menu.open = false;
+    const dates = $("#insDates");
+    if (dates.open && !event.target.closest("#insDates")) dates.open = false;
   });
   window.addEventListener("scroll", hideTooltip, { passive: true });
 
@@ -1297,6 +1412,24 @@
     onLocalChange: queueBenchmarkSync,
   });
 
+  // report.js builds the Report tab.
+  const reportTab = window.ReportTab({
+    state,
+    main,
+    esc,
+    fmtDate,
+    fmtNum,
+    fmtInt,
+    fmtBig,
+    plural,
+    rangeText,
+    periodWords,
+    describeHighlight,
+    download,
+    dayKey: WD.dayKey,
+    REGIONS: WD.REGIONS,
+  });
+
   // Body weight is published with the site: a scheduled workflow copies it
   // from the smart-scale sheet (see scripts/fetch-weight.mjs).
   fetch("data/weight.json", { cache: "no-cache" })
@@ -1304,12 +1437,13 @@
     .then((feed) => {
       if (!feed || !Array.isArray(feed.readings)) return;
       state.weight = feed.readings;
-      if (state.tab === "benchmarks") render();
+      if (state.tab === "benchmarks" || state.tab === "report") render();
     })
     .catch(() => {});
 
-  const savedPeriod = localStorage.getItem("insightsPeriod");
-  if (PERIODS.some((p) => p.id === savedPeriod)) {
+  const storedPeriod = localStorage.getItem("insightsPeriod");
+  const savedPeriod = OLD_PERIODS[storedPeriod] || storedPeriod;
+  if (WD.isPeriod(savedPeriod)) {
     state.period = savedPeriod;
   } else if (state.ds.lastTs != null && state.ds.lastTs < currentRange().start) {
     // Nothing recent: open on the full history instead of an empty view.

@@ -18,8 +18,8 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="apple-touch-icon" href="favicon.svg" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=1.34.0" />
-    <link rel="stylesheet" href="insights.css?v=1.34.0" />
+    <link rel="stylesheet" href="styles.css?v=1.35.0" />
+    <link rel="stylesheet" href="insights.css?v=1.35.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -82,8 +82,19 @@
           <a href="#exercises" data-tab="exercises">Exercises</a>
           <a href="#log" data-tab="log">Log</a>
           <a href="#benchmarks" data-tab="benchmarks">Benchmarks</a>
+          <a href="#report" data-tab="report">Report</a>
         </nav>
         <div class="ins-seg" id="insPeriod" role="group" aria-label="Time period"></div>
+        <details class="ins-dates" id="insDates">
+          <summary class="ins-menu-toggle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 3v3m8-3v3M4 10h16M6 5h12a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2z" />
+            </svg>
+            <span id="insDatesLabel"></span>
+            <span class="sr-only">. Choose dates</span>
+          </summary>
+          <div class="ins-dates-panel" id="insDatesPanel"></div>
+        </details>
       </div>
 
       <main id="insMain" class="ins-main"></main>
@@ -95,10 +106,13 @@
     </div>
     <div id="insTooltip" class="ins-tooltip" role="tooltip" hidden></div>
 
-    <script src="drive-auth.js?v=1.34.0"></script>
-    <script src="workout-data.js?v=1.34.0"></script>
-    <script src="benchmark-data.js?v=1.34.0"></script>
-    <script src="benchmarks.js?v=1.34.0"></script>
-    <script src="insights.js?v=1.34.0"></script>
+    <script src="drive-auth.js?v=1.35.0"></script>
+    <script src="workout-data.js?v=1.35.0"></script>
+    <script src="benchmark-data.js?v=1.35.0"></script>
+    <script src="benchmarks.js?v=1.35.0"></script>
+    <script src="report-data.js?v=1.35.0"></script>
+    <script src="report-image.js?v=1.35.0"></script>
+    <script src="report.js?v=1.35.0"></script>
+    <script src="insights.js?v=1.35.0"></script>
   </body>
 </html>
