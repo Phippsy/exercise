@@ -228,7 +228,7 @@ try {
   const small = await page.locator(".ins-toolbar a, .ins-toolbar button, .ins-toolbar summary, .rp-tools button, .rp-tools textarea, .rp-check")
     .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height && el.getBoundingClientRect().height < 44).map((el) => el.textContent.trim()));
   assert.deepEqual(small, [], "tap targets are at least 44px high");
-  assert.ok((await page.locator(".rp-page").boundingBox()).y < 600, "the report starts on the first screen");
+  assert.ok((await page.locator(".rp-page").boundingBox()).y < 630, "the report starts on the first screen");
   assert.equal(await page.locator(".rp-lifts .rp-cell").first().isVisible(), false);
   assert.match(await page.locator(".rp-lifts .rp-row").first().innerText(), /13 sessions · 39 sets · 364 reps\s+15 kg × 10\s+9 to 10 a set/);
   assert.equal(await page.locator('[data-rp-action="image"]').innerText(), "Share picture");

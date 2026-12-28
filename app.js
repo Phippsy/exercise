@@ -9172,6 +9172,7 @@ class WorkoutTracker {
       localStorage.setItem("driveLastLocalChange", "");
       await this.driveRefreshRemote();
       this._driveStatus(`Pushed · ${this._describePayload(payload)}`, "success");
+      this._publishTrainerReport();
       return { ok: true };
     } catch (e) {
       console.error("drivePush:", e);
@@ -9418,11 +9419,19 @@ class WorkoutTracker {
       } else if (this.driveAutoPull && state.kind === "pull") {
         await this.drivePull({ confirm: false, quiet: true });
       }
+      this._publishTrainerReport();
     } catch (e) {
       console.error("drive auto-sync:", e);
     }
     this.renderDriveSyncUI();
     this.renderDriveReminder();
+  }
+
+  // The trainer's link (made on the insights page) follows each sync. It is a
+  // copy: if this fails, the sync itself is unaffected and the next one retries.
+  _publishTrainerReport() {
+    if (typeof ShareDrive === "undefined" || !ShareDrive.isOn()) return;
+    ShareDrive.publish(this._driveToken()).catch((e) => console.warn("trainer report:", e.message));
   }
 
   // One line above the current screen when Drive is set up but Google needs

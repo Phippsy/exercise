@@ -1,0 +1,586 @@
+/* ============================================
+   The trainer's page (report.html). Uses the tokens in styles.css and the
+   report's own styles in insights.css; everything here is prefixed `tr-`.
+   ============================================ */
+
+.tr-app {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) calc(14px + env(safe-area-inset-right))
+    calc(32px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+}
+
+.tr-locked {
+  overflow: hidden;
+}
+
+.tr-app [hidden] {
+  display: none;
+}
+
+/* ---------- Dates ---------- */
+
+.tr-dates {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -14px;
+  background: color-mix(in srgb, var(--bg-page) 82%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.tr-chips {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tr-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.tr-chips button,
+.tr-seg button {
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.18s, color 0.18s, border-color 0.18s;
+}
+
+.tr-chips button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 22px;
+  background: var(--bg-surface);
+}
+
+.tr-chips button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--ins-line);
+  color: var(--bg-page);
+}
+
+.tr-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 2px 14px 14px;
+}
+
+.tr-pick .btn-primary,
+.tr-pick .bm-notice {
+  grid-column: 1 / -1;
+}
+
+.tr-pick .btn-primary {
+  justify-content: center;
+  min-height: 44px;
+}
+
+.tr-pick input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.tr-pick .bm-notice:empty {
+  display: none;
+}
+
+/* ---------- Report ---------- */
+
+.tr-hint,
+.tr-foot {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.tr-hint {
+  margin: 4px 2px 10px;
+}
+
+.tr-foot {
+  margin: 16px 2px 0;
+}
+
+.tr-message,
+.tr-empty {
+  margin-top: 30vh;
+  text-align: center;
+}
+
+.tr-dates ~ .tr-empty {
+  margin-top: 24px;
+}
+
+.tr-empty h2 {
+  font-size: 18px;
+}
+
+.tr-empty p,
+.tr-message {
+  margin-top: 6px;
+  color: var(--text-secondary);
+}
+
+/* The whole row opens the exercise, with the name as the real button. */
+.tr-report .rp-row,
+.tr-report .rp-list li {
+  position: relative;
+  transition: background-color 0.18s;
+}
+
+@media (pointer: coarse) {
+  .tr-report .rp-row,
+  .tr-report .rp-list li {
+    box-sizing: border-box;
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+.rp-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rp-open::after {
+  position: absolute;
+  inset: 0 -8px;
+  border-radius: 8px;
+  content: "";
+}
+
+.rp-chevron {
+  margin-left: 5px;
+  color: var(--ins-accent-text);
+  font-weight: var(--font-weight-regular);
+}
+
+.rp-open:focus-visible {
+  outline: none;
+}
+
+.rp-open:focus-visible::after {
+  outline: 2px solid var(--state-focus);
+  outline-offset: -2px;
+}
+
+.rp-open:active::after {
+  background: var(--state-hover);
+}
+
+@media (hover: hover) {
+  .rp-open:hover::after {
+    background: var(--state-hover);
+  }
+}
+
+/* ---------- One exercise ---------- */
+
+.tr-sheet {
+  width: 100%;
+  max-width: 720px;
+  max-height: calc(100dvh - env(safe-area-inset-top) - 24px);
+  margin: auto auto 0;
+  padding: 0 16px calc(28px + env(safe-area-inset-bottom));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-subtle);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.tr-sheet:not([open]) {
+  display: none;
+}
+
+.tr-sheet::backdrop {
+  background: rgba(5, 4, 9, 0.6);
+}
+
+@media (min-width: 760px) {
+  .tr-sheet {
+    max-height: calc(100dvh - 64px);
+    margin: auto;
+    padding: 0 28px 28px;
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 22px;
+  }
+}
+
+.tr-sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 0 12px;
+  background: var(--bg-surface);
+}
+
+.tr-sheet-head h2 {
+  margin: 0;
+  font-size: 21px;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.tr-sheet-head p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.tr-sheet-head i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--c);
+}
+
+.tr-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -6px -8px 0 0;
+  border: 0;
+  border-radius: 22px;
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tr-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tr-tiles .rp-kpi-value {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.tr-seg {
+  display: flex;
+  gap: 2px;
+  margin-top: 14px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-surface-subtle);
+}
+
+.tr-seg button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 13px;
+}
+
+.tr-seg button[aria-pressed="true"] {
+  background: var(--state-selected);
+  color: var(--text-primary);
+}
+
+.tr-readout {
+  min-height: 84px;
+  margin-top: 16px;
+}
+
+.tr-readout strong {
+  font-family: var(--font-mono);
+  font-size: 32px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.tr-readout strong small {
+  color: var(--text-muted);
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.tr-change {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+
+.tr-change.is-up {
+  color: var(--ins-up);
+}
+
+.tr-change.is-down {
+  color: var(--ins-down);
+}
+
+.tr-when {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tr-chart {
+  /* Sideways reads the chart; up and down still scrolls. */
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tr-chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.tr-grid {
+  stroke: var(--border-subtle);
+}
+
+.tr-tick {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.tr-band {
+  fill: var(--ins-line);
+  opacity: 0.1;
+}
+
+.tr-fill-top {
+  stop-color: var(--ins-line);
+  stop-opacity: 0.32;
+}
+
+.tr-fill-end {
+  stop-color: var(--ins-line);
+  stop-opacity: 0;
+}
+
+.tr-area {
+  fill: url(#trFill);
+}
+
+.tr-line {
+  fill: none;
+  stroke: var(--ins-line);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tr-dot {
+  fill: var(--bg-surface);
+  stroke: var(--ins-line);
+  stroke-width: 1.5;
+}
+
+.tr-dot.is-best {
+  fill: var(--ins-line);
+}
+
+.tr-cursor line {
+  stroke: var(--text-muted);
+  stroke-dasharray: 3 3;
+}
+
+.tr-cursor circle {
+  fill: var(--text-primary);
+  stroke: var(--bg-surface);
+  stroke-width: 3;
+}
+
+.tr-block {
+  margin-top: 24px;
+}
+
+.tr-block h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.tr-reps {
+  display: flex;
+  gap: 6px;
+  margin: 10px -16px 0;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tr-reps div {
+  flex: none;
+  min-width: 76px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-surface-subtle);
+}
+
+.tr-reps b {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.tr-reps small,
+.tr-reps span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.tr-sessions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tr-month h4 {
+  margin: 14px 0 4px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: var(--font-weight-medium);
+}
+
+.tr-session {
+  display: block;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.18s;
+}
+
+.tr-session.is-on {
+  background: var(--state-selected);
+}
+
+.tr-session-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 14px;
+}
+
+.tr-session-top b {
+  font-weight: var(--font-weight-semibold);
+}
+
+.tr-session-top > span {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.tr-best {
+  padding: 0 8px;
+  border-radius: 9px;
+  background: var(--ins-line);
+  color: var(--bg-page);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: var(--font-weight-semibold);
+  line-height: 18px;
+}
+
+.tr-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tr-set {
+  padding: 3px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.tr-set i {
+  color: var(--text-muted);
+  font-style: normal;
+}
+
+.tr-set.is-top {
+  border-color: var(--ins-line);
+  color: var(--text-primary);
+}
+
+.tr-more {
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+}
+
+.tr-app button:focus-visible,
+.tr-sheet button:focus-visible {
+  outline: 2px solid var(--state-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tr-sheet[open] {
+    animation: tr-rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .tr-line.is-new {
+    stroke-dasharray: 1;
+    animation: tr-draw 0.7s ease-out;
+  }
+}
+
+@keyframes tr-rise {
+  from {
+    transform: translateY(48px);
+    opacity: 0;
+  }
+}
+
+@keyframes tr-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}

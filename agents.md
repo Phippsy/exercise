@@ -67,6 +67,14 @@ node scripts/report-smoke-test.mjs           # needs the local server; BROWSER=w
 gradients, images and letter-spacing do not reach the picture, so avoid them
 inside `.rp-page`. The smoke test compares the picture with the page.
 
+The trainer's page shares `report-view.js` and the data files with it. After a
+change to those, to `format.js`, `trainer.*`, `share-*.js` or `report.html`:
+
+```bash
+node --test scripts/share-data.test.mjs      # packing, no browser
+node scripts/trainer-smoke-test.mjs          # needs the local server; Drive is faked, BROWSER=webkit for Safari's engine
+```
+
 ### Benchmarks tab
 
 The Benchmarks tab (`benchmarks.js`, `benchmark-data.js`) and the
@@ -129,17 +137,21 @@ Examples:
    - `<link rel="stylesheet" href="styles.css?v=X.X.X" />`
    - `<script src="app.js?v=X.X.X"></script>`
 4. Increment the version appropriately
-5. `insights.html` loads `styles.css`, `insights.css`, `drive-auth.js`,
-   `exercise-names.js`, `workout-data.js`, `benchmark-data.js`, `benchmarks.js`, `report-data.js`,
-   `report-image.js`, `report.js` and `insights.js`
-   with the same `?v=` parameter, and `index.html` also loads `drive-auth.js`,
-   `exercise-names.js` and `benchmark-data.js`. Set every one to the new version whenever any of
-   those files changes
+5. `index.html`, `insights.html` and `report.html` load every script and
+   stylesheet with the same `?v=` parameter. Set all of them, on all three
+   pages, to the new version whenever any of those files changes
+   (`scripts/app-update-smoke-test.mjs` checks that they match)
 6. Commit and deploy
 
 ### Current Version
 
-**Current Version: 1.35.1** (as of 2026-12-28)
+**Current Version: 1.36.0** (as of 2026-12-28)
+
+- 1.36.0: A share link for the trainer, and the app notices new versions.
+  Trainer's page: `report.html` (`trainer.js`, `trainer.css`) shows the report read-only, with dates the trainer can change and a history sheet behind every exercise. Its address is `report.html#<Drive file id>.<API key>`. Its CSP allows only this site and `www.googleapis.com`; treat the file as untrusted and escape everything.
+  Data: `share-data.js` packs the sets (names, days, reps, weights, RIR, benchmark choices, the trainer's note, body figures if ticked). Workout names and other notes never go in. `share-drive.js` creates that file in the user's Drive, shares it by link, and updates it after each tracker sync and from the Report tab. "Turn off" deletes it. State is `trainerShare` in localStorage on the device that made the link. The API key is pasted in by the user: never write one in this repository.
+  Shared code: `report-view.js` is the report's markup, used by the tab and the trainer's page; `format.js` holds the number and date wording that used to live in `insights.js`.
+  Updates: An iPhone home-screen app stays in memory for days and GitHub Pages lets the page be cached, so a deploy could go unseen. New `app-update.js`, loaded last by the tracker and the insights page, re-reads the page from the server on opening and on coming back into view (at most once a minute) and compares the `?v=` on its own tag. Newer and untouched since opening: it reloads once. Otherwise a banner offers Update, since a reload would lose a half-entered set. The running version shows at the bottom of the insights Data menu and the tracker's Manage panel; tapping it checks. It only works if its `?v=` is bumped with the rest, on both pages. Check: `node scripts/app-update-smoke-test.mjs` (needs the local server).
 
 - 1.35.1: Exercise names, a phone-width picture and the full exercise list.
   Names: exercises were keyed by lower-case name, so "Pull Ups" and "Pull-Ups" were two exercises and a benchmark fixed to one showed 0 sessions once the other was logged. New `exercise-names.js` (`window.ExerciseNames.key()`), loaded by both pages before the data modules, ignores case, spaces, punctuation and plurals. Always use it to compare names. Saved benchmark choices and old `#exercises/` links are converted on read; stored sessions are not changed.

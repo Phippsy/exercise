@@ -1977,6 +1977,10 @@ body.light-mode {
     flex: 1 1 0;
     justify-content: center;
   }
+
+  .rp-actions > [data-rp-action="link"] {
+    flex-basis: 100%;
+  }
 }
 
 /* Fingers, not a mouse: 44px targets, Apple's recommended minimum. */
@@ -1995,6 +1999,63 @@ body.light-mode {
 
 .rp-tools .bm-notice:not(:empty) {
   margin-bottom: 10px;
+}
+
+.rp-link {
+  margin-bottom: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rp-link b {
+  color: var(--text-primary);
+}
+
+.rp-link a:not(.btn-secondary) {
+  color: var(--ins-accent-text);
+  text-decoration: underline;
+}
+
+.rp-link ol {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+}
+
+.rp-link li {
+  margin-top: 6px;
+}
+
+.rp-link code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.rp-link input {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.rp-link .btn-primary {
+  margin-top: 10px;
+}
+
+.rp-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rp-link :is(.btn-primary, .btn-secondary) {
+  text-decoration: none;
+  justify-content: center;
+  min-height: 44px;
 }
 
 .rp-tools textarea {

@@ -279,6 +279,8 @@ try {
   assert.equal(await page.locator(".ins-detail-back").isVisible(), false);
   await page.locator(".ins-ex-row").nth(3).click();
   assert.match(page.url(), /#exercises\/.+/);
+  // The address changes first; the page draws just after.
+  await page.locator('.ins-ex-row.is-active[href="' + new URL(page.url()).hash + '"]').waitFor();
   assert.equal(
     (await page.locator(".ins-detail-head h2").innerText()).trim(),
     (await page.locator(".ins-ex-row.is-active .ins-ex-name").innerText()).trim(),

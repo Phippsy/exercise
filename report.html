@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://www.googleapis.com; base-uri 'none'; form-action 'none'" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta property="og:title" content="Training report" />
+    <meta property="og:description" content="Progress, benchmarks and every set. Change the dates or tap an exercise for its history." />
+    <title>Training report</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="stylesheet" href="styles.css?v=1.36.0" />
+    <link rel="stylesheet" href="insights.css?v=1.36.0" />
+    <link rel="stylesheet" href="trainer.css?v=1.36.0" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet" />
+  </head>
+  <body class="tr-body">
+    <main class="tr-app" id="trApp">
+      <p class="tr-message" id="trMessage" role="status">Opening the report…</p>
+    </main>
+    <dialog class="tr-sheet" id="trSheet" aria-labelledby="trSheetTitle"></dialog>
+
+    <script src="exercise-names.js?v=1.36.0"></script>
+    <script src="workout-data.js?v=1.36.0"></script>
+    <script src="benchmark-data.js?v=1.36.0"></script>
+    <script src="report-data.js?v=1.36.0"></script>
+    <script src="share-data.js?v=1.36.0"></script>
+    <script src="share-drive.js?v=1.36.0"></script>
+    <script src="format.js?v=1.36.0"></script>
+    <script src="report-view.js?v=1.36.0"></script>
+    <script src="trainer.js?v=1.36.0"></script>
+  </body>
+</html>

@@ -212,6 +212,25 @@ The **Report** tab sums up any period:
 | Every exercise | At the end: each exercise in the period by movement, with sessions, sets, reps, average reps, average weight and volume |
 | Note | Anything you type for your trainer. Kept on this device only |
 
+**Share link** gives your trainer a page of their own (`report.html`) with the
+same report. They can change the dates and tap any exercise for its whole
+history: a chart, the best at each rep count, and every session's sets. They
+see no workout names, no private notes and no way into the tracker.
+
+The page reads a small copy of your sets from a file in your Google Drive,
+which the app updates after each sync. To set it up:
+
+1. Connect Drive under Manage > Sync, if it isn't already.
+2. Tap **Share link** on the device you log workouts with, and follow the steps
+   for a Google API key: Google Cloud, **Credentials**, in the project you use
+   for Drive sync. Restrict it to **Websites** (this site's address followed by
+   `/*`) and to the **Google Drive API**. The trainer isn't signed in to
+   Google, so their page needs it to read the file.
+
+The key stays on your device and in the link, not in this repository. Anyone
+with the link can open the report. **Turn off** deletes the file, and the old
+link stops working for good.
+
 **Share picture** (phone) or **Save picture** (computer) makes a PNG of the
 report. On a phone the picture is a phone's width and as tall as it needs to
 be, so it reads without zooming; on a computer it has the A4 layout. **Print
@@ -228,7 +247,9 @@ after the period are ignored, so last month's strength figures don't change
 as you keep training.
 
 `report-data.js` holds the figures (no DOM, runs in Node), `report.js` the
-layout, and `report-image.js` draws the picture on a canvas.
+Report tab, `report-view.js` the page itself (shared with `report.html`), and
+`report-image.js` draws the picture on a canvas. `trainer.js` is the trainer's
+page, `share-data.js` packs the sets and `share-drive.js` looks after the file.
 
 ### Where the data comes from
 
@@ -286,7 +307,9 @@ How figures are derived:
 node --test scripts/workout-data.test.mjs   # connector
 node --test scripts/report-data.test.mjs    # trainer report figures
 node scripts/insights-smoke-test.mjs        # page, needs the local server
+node --test scripts/share-data.test.mjs     # what the trainer's link carries
 node scripts/report-smoke-test.mjs          # Report tab, needs the local server
+node scripts/trainer-smoke-test.mjs         # trainer's link, against a fake Drive; needs the local server
 ```
 
 ## Maintenance benchmarks
@@ -461,7 +484,8 @@ All data lives in browser localStorage (`workoutSessions`, `workoutHistory`,
 `workouts`, `workoutCollections`, `exerciseLibrary`, plus `maintenanceLog` for
 benchmark measurements and check-ins) and, when Drive sync is
 on, in a single `workout-tracker-data.json` in your Google Drive.
-`workout-data.js` reads either one (see Training insights).
+`workout-data.js` reads either one (see Training insights). A trainer's link adds
+a second, shared file (see Trainer report).
 
 Sessions are stored as JSON, one record per exercise logged:
 
