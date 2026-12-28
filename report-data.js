@@ -59,11 +59,15 @@
     return from > 0 ? (mean(values.slice(-n)) - from) / from : null;
   }
 
-  // The exercises trained most in the period, with their rep numbers.
+  // Every exercise in the period with its rep numbers, most trained first:
+  // `rows` is the first `limit` of them, `all` the lot.
   function liftRows(ds, range, limit = MAX_LIFTS) {
     const rows = WD.exerciseStats(ds, +range.start, +range.end).map((row) => {
       const sets = within(ds.exercises.get(row.key).sessions, range).flatMap((s) => s.sets);
       const reps = sets.map((set) => set.reps);
+      const total = reps.reduce((a, b) => a + b, 0);
+      const loaded = sets.filter((set) => set.weight > 0);
+      const lifted = loaded.reduce((sum, set) => sum + set.reps * set.weight, 0);
       return {
         key: row.key,
         name: row.name,
@@ -71,7 +75,11 @@
         weighted: row.weighted,
         sessions: row.sessions,
         sets: row.sets,
-        reps: reps.reduce((a, b) => a + b, 0),
+        reps: total,
+        repsAverage: round1(total / sets.length),
+        volume: Math.round(lifted),
+        // Per rep, over the sets that had a weight.
+        weightAverage: loaded.length ? round1(lifted / loaded.reduce((sum, set) => sum + set.reps, 0)) : null,
         repsLow: Math.min(...reps),
         repsHigh: Math.max(...reps),
         best: row.best,
@@ -80,7 +88,7 @@
       };
     });
     rows.sort((a, b) => b.sessions - a.sessions || b.sets - a.sets || a.name.localeCompare(b.name));
-    return { rows: rows.slice(0, limit), total: rows.length };
+    return { rows: rows.slice(0, limit), all: rows, total: rows.length };
   }
 
   // One lift against where it stood on `baselineDate`, seen from the end of the
@@ -105,12 +113,25 @@
    * `now`: the middle of the last three sessions in the period.
    * `sinceBaseline`: the same "now" against the baseline date set on the
    * Benchmarks tab, when that is before the period.
+   * `insteadOf`: the chosen lift, when it wasn't trained in the period but
+   * another of the same movement was. The row is then that other lift, against
+   * its own history.
    */
   function benchmarkRows(ds, log, range) {
     const before = WD.dayKey(WD.addDays(range.start, -1));
     const baselineDate = log.settings.baselineDate;
-    return BD.resolveStrength(log, BD.candidatesFromDataset(ds))
-      .filter((entry) => entry.key)
+    const candidates = BD.candidatesFromDataset(ds);
+    const chosen = BD.resolveStrength(log, candidates).filter((entry) => entry.key);
+    const taken = new Set(chosen.map((entry) => entry.key));
+    const inPeriod = (key) => within(ds.exercises.get(key).sessions, range).length;
+    return chosen
+      .map((entry) => {
+        if (inPeriod(entry.key)) return entry;
+        const [other] = candidates
+          .filter((c) => !taken.has(c.key) && BD.fitsSlot(entry.slot, c.name) && inPeriod(c.key))
+          .sort((a, b) => inPeriod(b.key) - inPeriod(a.key) || b.lastTs - a.lastTs);
+        return other ? { ...entry, key: other.key, name: other.name, insteadOf: entry.name } : entry;
+      })
       .map((entry) => {
         const exercise = ds.exercises.get(entry.key);
         const { result, now, change } = against(exercise, range, before);
@@ -119,6 +140,7 @@
           slot: entry.slot.label,
           key: entry.key,
           name: entry.name,
+          insteadOf: entry.insteadOf || null,
           sessions,
           unit: result.unit,
           basis: result.basis,
@@ -267,6 +289,7 @@
       benchmarks: benchmarkRows(ds, log, range),
       lifts: lifts.rows,
       liftCount: lifts.total,
+      allLifts: lifts.all,
       bests: bestRows(ds, range),
       mix: movementMix(ds, range),
       repRanges: repRanges(ds, range),

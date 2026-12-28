@@ -13,10 +13,11 @@
  *                   setRows(), toCsv()
  */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
+  const node = typeof module === "object" && module.exports;
+  const api = factory(node ? require("./exercise-names.js") : root.ExerciseNames);
+  if (node) module.exports = api;
   else root.WorkoutData = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (ExerciseNames) {
   "use strict";
 
   const STORAGE_KEYS = {
@@ -212,7 +213,7 @@
 
   // ---------- normalisation ----------
 
-  const nameKey = (name) => String(name || "").trim().toLowerCase();
+  const nameKey = ExerciseNames.key;
 
   // "Quads/Glutes" -> "Quads", "Shoulders (Rear Delt)" -> "Shoulders"
   function canonicalMuscle(raw) {

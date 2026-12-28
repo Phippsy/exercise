@@ -19,10 +19,11 @@
  * Scale:  parseCsv(), scaleMembers(), parseScaleRows(), withWeightFeed()
  */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
+  const node = typeof module === "object" && module.exports;
+  const api = factory(node ? require("./exercise-names.js") : root.ExerciseNames);
+  if (node) module.exports = api;
   else root.BenchmarkData = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (ExerciseNames) {
   "use strict";
 
   const STORAGE_KEY = "maintenanceLog";
@@ -163,7 +164,8 @@
     const strength = {};
     if (settings.strength && typeof settings.strength === "object") {
       Object.entries(settings.strength).forEach(([slot, key]) => {
-        if (typeof key === "string") strength[slot] = key;
+        // Before 1.35.1 a key was the lower-case name.
+        if (typeof key === "string") strength[slot] = ExerciseNames.key(key);
       });
     }
     return {
@@ -485,13 +487,17 @@
     });
   }
 
+  // Whether a name belongs to a slot, by any of its patterns.
+  const fitsSlot = (slot, name) =>
+    slot.match.some((pattern) => pattern.test(name)) && !(slot.exclude && slot.exclude.test(name));
+
   // Candidates from the tracker's raw `workoutSessions` records.
   function candidatesFromSessions(rawSessions) {
     const map = new Map();
     list(rawSessions).forEach((session) => {
       const name = String((session && session.exerciseName) || "").trim();
       if (!name || !list(session.sets).length) return;
-      const key = name.toLowerCase();
+      const key = ExerciseNames.key(name);
       const row = map.get(key) || { key, name, sessions: 0, lastTs: 0 };
       const ts = stamp(session.date);
       row.sessions += 1;
@@ -904,6 +910,7 @@
     parseScaleRows,
     withWeightFeed,
     resolveStrength,
+    fitsSlot,
     candidatesFromSessions,
     candidatesFromDataset,
     firstWorkingSet,

@@ -3730,7 +3730,7 @@ class WorkoutTracker {
   // those ask for reps in reserve, so ordinary logging stays as quick.
   isBenchmarkExercise(name) {
     if (typeof BenchmarkData === "undefined") return false;
-    const key = String(name || "").trim().toLowerCase();
+    const key = ExerciseNames.key(name);
     const candidates = BenchmarkData.candidatesFromSessions(this.sessions);
     // Include an exercise that has never been logged, so its very first
     // session can carry reps in reserve too.
@@ -5120,7 +5120,7 @@ class WorkoutTracker {
     if (linkEl) {
       // Same key workout-data.js uses for an exercise.
       linkEl.href = `insights.html#exercises/${encodeURIComponent(
-        exercise.name.trim().toLowerCase(),
+        ExerciseNames.key(exercise.name),
       )}`;
       linkEl.classList.toggle("hidden", history.length === 0);
     }

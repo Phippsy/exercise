@@ -56,6 +56,48 @@ test("benchmarks with no history start from the period's first sessions; idle on
   assert.deepEqual([unseen.tone, unseen.from], ["untrained", null]);
 });
 
+test("spelling variants of a name are one exercise, and an old saved choice still finds it", () => {
+  const pulls = (day, name, reps) => session(day, name, [[reps, 0]], { muscleGroup: "Back" });
+  const ds = WD.build({
+    sessions: [
+      pulls("2026-10-05", "Pull Ups", 8), pulls("2026-10-12", "Pull Ups", 8), pulls("2026-10-19", "pull-up", 8),
+      pulls("2026-11-02", "Pull-Ups", 9), pulls("2026-11-09", "Pull\u2011Ups", 10), pulls("2026-11-16", "Pullups", 10),
+      pulls("2026-11-17", "Scapular Pull-Ups", 12),
+    ],
+  });
+  assert.deepEqual(Array.from(ds.exercises.keys()), ["pullup", "scapularpullup"]);
+  const [row] = RD.benchmarkRows(ds, log({ strength: { pullup: "pull ups" } }), november(ds));
+  assert.deepEqual([row.sessions, row.from, row.now, row.tone, row.insteadOf], [3, 8, 10, "up", null]);
+});
+
+test("a benchmark lift swapped for another of its kind is shown as that lift", () => {
+  const pulls = (day, name, reps) => session(day, name, [[reps, 0]], { muscleGroup: "Back" });
+  const ds = WD.build({
+    sessions: [
+      ...["05", "12", "19"].map((d) => pulls(`2026-10-${d}`, "Pull-Ups", 8)),
+      ...["02", "09", "16", "23"].map((d) => pulls(`2026-11-${d}`, "Neutral Grip Pull-Ups", 11)),
+      pulls("2026-11-17", "Scapular Pull-Ups", 12),
+    ],
+  });
+  const [row] = RD.benchmarkRows(ds, log({ strength: { pullup: "pull-ups" } }), november(ds));
+  assert.deepEqual([row.name, row.insteadOf, row.sessions, row.from], ["Neutral Grip Pull-Ups", "Pull-Ups", 4, 11]);
+});
+
+test("the full list has every exercise, with averages over the sets that had a weight", () => {
+  const ds = WD.build({
+    sessions: [
+      session("2026-11-02", "Row", [[10, 40], [8, 50], [12, 0]]),
+      ...Array.from({ length: 12 }, (_, i) => session("2026-11-03", `Move ${i}`, [[5, 0]])),
+      session("2026-12-02", "Row", [[10, 99]]),
+    ],
+  });
+  const data = RD.build(ds, null, november(ds));
+  assert.deepEqual([data.lifts.length, data.allLifts.length], [8, 13]);
+  const row = data.allLifts.find((r) => r.name === "Row");
+  assert.deepEqual([row.sets, row.reps, row.repsAverage, row.volume, row.weightAverage], [3, 30, 10, 800, 44.4]);
+  assert.equal(data.allLifts.find((r) => r.name === "Move 3").weightAverage, null);
+});
+
 test("lift rows carry the rep numbers for the period only", () => {
   const ds = WD.build({
     sessions: [

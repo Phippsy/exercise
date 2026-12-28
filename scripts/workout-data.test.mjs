@@ -92,8 +92,8 @@ test("PRs are recomputed from history and the first session is only a baseline",
   const prTypes = (name) =>
     ds.exercises.get(name).sessions.map((s) => s.prs.map((p) => p.type));
   assert.deepEqual(prTypes("row"), [[], [], ["weight", "e1rm", "volume"]]);
-  assert.deepEqual(prTypes("pull ups"), [[], ["reps"]]);
-  assert.equal(ds.exercises.get("pull ups").weighted, false);
+  assert.deepEqual(prTypes("pullup"), [[], ["reps"]]);
+  assert.equal(ds.exercises.get("pullup").weighted, false);
   assert.equal(WD.summarize(ds, 0, Date.now()).prs, 2);
 });
 

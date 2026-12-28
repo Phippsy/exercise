@@ -199,7 +199,7 @@ so the first and last bars can be part weeks (shown faded).
 
 ### Trainer report
 
-The **Report** tab sums up any period on one page:
+The **Report** tab sums up any period:
 
 | Section | What it shows |
 | --- | --- |
@@ -209,11 +209,17 @@ The **Report** tab sums up any period on one page:
 | Sets per week, training mix, personal bests | Consistency, push / pull / legs / core split, rep ranges, and the biggest new bests |
 | Body and recovery | Body weight, resting heart rate, VO₂ max and check-ins from the period. Untick it to leave it out |
 | Worth talking about | Gaps, plateaus and dropped exercises from **What stands out** |
+| Every exercise | At the end: each exercise in the period by movement, with sessions, sets, reps, average reps, average weight and volume |
 | Note | Anything you type for your trainer. Kept on this device only |
 
 **Share picture** (phone) or **Save picture** (computer) makes a PNG of the
-page; **Print or PDF** fits it to one sheet of A4. On a phone the tab itself
-is stacked for reading, but the picture always uses the page layout.
+report. On a phone the picture is a phone's width and as tall as it needs to
+be, so it reads without zooming; on a computer it has the A4 layout. **Print
+or PDF** puts the highlights on one sheet of A4 and every exercise on the
+next.
+
+If a benchmark lift wasn't trained in the period but another of the same kind
+was (Neutral Grip Pull-Ups for Pull-Ups), the row shows that one and says so.
 
 "Going in" is the middle value of the last three sessions before the period,
 and "now" the middle of the last three in it, so one good or bad day doesn't
@@ -240,6 +246,10 @@ muscle group, reps, weight, volume, estimated 1RM) for a spreadsheet or
 notebook.
 
 ### Using the data yourself
+
+An exercise is recognised however its name was typed: "Pull-Ups", "Pull Ups"
+and "pull-up" are one exercise (`exercise-names.js`). Different words are
+different exercises.
 
 `workout-data.js` is the connector the page is built on, and can be reused
 for other views. It has no DOM dependency, so it works in a browser

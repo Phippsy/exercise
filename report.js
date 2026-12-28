@@ -17,6 +17,10 @@ window.ReportTab = function (ui) {
   const PAGE_WIDTH = 718;
   const PAGE_HEIGHT = 1040;
   const IMAGE_SCALE = 2;
+  // On a phone the picture keeps the stacked layout: a phone's width and as
+  // tall as it needs, so it reads without zooming.
+  const PHONE_WIDTH = 360;
+  const PHONE_IMAGE_SCALE = 3;
   const MAX_BESTS = 4;
   const MAX_POINTS = 3;
 
@@ -133,7 +137,7 @@ window.ReportTab = function (ui) {
       .map((r) => {
         const [text, tone] = TONES[r.tone];
         return `<li class="rp-row">
-          <span class="rp-name">${esc(r.name)}<small>${r.slot} · ${unitOf(r)}<span class="rp-narrow">${plural(r.sessions, "session")}</span></small></span>
+          <span class="rp-name">${esc(r.name)}<small>${r.slot} · ${unitOf(r)}${r.insteadOf ? ` · in place of ${esc(r.insteadOf)}, not trained` : ""}<span class="rp-narrow">${plural(r.sessions, "session")}</span></small></span>
           ${cell("Sessions", fmtInt(r.sessions), "rp-wide")}
           ${cell("Going in", r.from == null ? "—" : `${fmtNum(r.from)}${r.fromInside ? "*" : ""}`)}
           ${cell("Now", r.now == null ? "—" : fmtNum(r.now), "is-strong")}
@@ -294,6 +298,43 @@ window.ReportTab = function (ui) {
     );
   }
 
+  // The full log for the period, by movement, after the highlights.
+  function everySection(data) {
+    if (!data.allLifts.length) return "";
+    const groups = ui.REGIONS.map((region) => ({
+      ...region,
+      rows: data.allLifts.filter((r) => r.region === region.key),
+    })).filter((group) => group.rows.length);
+    const body = groups
+      .map((group) => {
+        const sets = group.rows.reduce((n, r) => n + r.sets, 0);
+        const rows = group.rows
+          .map((r) => {
+            const weight = r.weightAverage == null ? "" : `${fmtNum(r.weightAverage)} kg`;
+            const volume = r.volume ? `${fmtInt(r.volume)} kg` : "";
+            return `<li class="rp-row">
+              <span class="rp-name">${esc(r.name)}<small class="rp-narrow">${plural(r.sessions, "session")} · ${plural(r.sets, "set")}${volume ? ` · ${plural(r.reps, "rep")}` : ""}</small></span>
+              <span class="rp-lift-side rp-narrow"><b>${volume || plural(r.reps, "rep")}</b><small>avg ${fmtNum(r.repsAverage)}${weight ? ` × ${weight}` : " a set"}</small></span>
+              ${cell("Sessions", fmtInt(r.sessions))}
+              ${cell("Sets", fmtInt(r.sets))}
+              ${cell("Total reps", fmtInt(r.reps))}
+              ${cell("Reps a set", fmtNum(r.repsAverage))}
+              ${cell("Weight", weight || "—")}
+              ${cell("Volume", volume || "—", "is-strong")}
+            </li>`;
+          })
+          .join("");
+        return `<h4 class="ins-c-${group.key}"><i></i>${group.label}<span>${plural(group.rows.length, "exercise")} · ${plural(sets, "set")}</span></h4><ul class="rp-rows">${rows}</ul>`;
+      })
+      .join("");
+    return section(
+      "Every exercise",
+      `All ${data.allLifts.length} in the period. Averages are reps a set, and weight per rep.`,
+      `<div class="rp-head" aria-hidden="true"><span>Exercise</span><span>Sessions</span><span>Sets</span><span>Total reps</span><span>Avg reps</span><span>Avg weight</span><span>Volume</span></div>${body}`,
+      "rp-every",
+    );
+  }
+
   const noteHtml = () =>
     options.note.trim()
       ? `<h3>Note</h3><p>${esc(options.note.trim()).replace(/\n+/g, "<br>")}</p>`
@@ -313,16 +354,21 @@ window.ReportTab = function (ui) {
       <div class="rp-trio">${loadSection(data)}${mixSection(data)}${bestSection(data)}</div>
       ${bodySection(data)}
       <div class="rp-duo">${pointsSection(data)}<section class="rp-section rp-note" id="rpNote"${noteHtml() ? "" : " hidden"}>${noteHtml()}</section></div>
+      ${everySection(data)}
       <p class="rp-foot">From my workout log. Volume is weight × reps. Estimated 1RM (Epley) is a trend, not a tested max. Up or down means 5% or more.</p>`;
   }
 
   // ---------- picture and printout ----------
 
-  // The report laid out at A4 width whatever the screen, off to one side.
-  function withPageLayout(use) {
+  // Either way up, but not a tablet.
+  const isPhone = () =>
+    window.matchMedia("(max-width: 639px), (pointer: coarse) and (max-height: 500px)").matches;
+
+  // The report laid out at a fixed width whatever the screen, off to one side.
+  function withLayout(width, use) {
     const host = document.createElement("div");
     host.className = "rp-offscreen";
-    host.style.width = `${PAGE_WIDTH}px`;
+    host.style.width = `${width}px`;
     host.appendChild(main.querySelector(".rp-page").cloneNode(true));
     document.body.appendChild(host);
     try {
@@ -348,7 +394,9 @@ window.ReportTab = function (ui) {
   async function shareImage() {
     setNotice("");
     try {
-      const canvas = withPageLayout((page) => window.paintElement(page, IMAGE_SCALE));
+      const canvas = isPhone()
+        ? withLayout(PHONE_WIDTH, (page) => window.paintElement(page, PHONE_IMAGE_SCALE))
+        : withLayout(PAGE_WIDTH, (page) => window.paintElement(page, IMAGE_SCALE));
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
       if (!blob) throw new Error("the browser couldn't make the picture");
       const name = `training-report-${ui.dayKey(range.start)}-to-${ui.dayKey(range.end)}.png`;
@@ -364,15 +412,19 @@ window.ReportTab = function (ui) {
     }
   }
 
-  // Paper is always light, and a long note shrinks the page rather than
-  // spilling on to a second sheet.
+  // Paper is always light. The highlights get the first sheet, shrunk to fit
+  // if the note is long, and the list of every exercise starts the next.
   let wasDark = false;
   window.addEventListener("beforeprint", () => {
     if (!main.querySelector(".rp-page")) return;
     // Some browsers fire this twice for one print.
     wasDark = wasDark || !document.body.classList.contains("light-mode");
     document.body.classList.add("light-mode");
-    const height = withPageLayout((page) => page.getBoundingClientRect().height);
+    const height = withLayout(PAGE_WIDTH, (page) => {
+      const box = page.getBoundingClientRect();
+      const every = page.querySelector(".rp-every");
+      return every ? every.getBoundingClientRect().top - box.top : box.height;
+    });
     main.querySelector(".rp-page").style.setProperty("--rp-zoom", Math.min(1, PAGE_HEIGHT / height).toFixed(3));
   });
   window.addEventListener("afterprint", () => {
@@ -389,7 +441,7 @@ window.ReportTab = function (ui) {
     main.innerHTML = `
       <section class="ins-card rp-tools">
         <div class="ins-card-head">
-          <div><h2>Report for your trainer</h2><p>The picture is always one page, for the dates above.</p></div>
+          <div><h2>Report for your trainer</h2><p>For the dates above. Print or PDF puts the highlights on one A4 page and every exercise on the next.</p></div>
           <div class="rp-actions">
             <button type="button" class="btn-primary" data-rp-action="image">${canShareImage() ? "Share picture" : "Save picture"}</button>
             <button type="button" class="btn-secondary" data-rp-action="print">Print or PDF</button>

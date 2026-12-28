@@ -130,16 +130,20 @@ Examples:
    - `<script src="app.js?v=X.X.X"></script>`
 4. Increment the version appropriately
 5. `insights.html` loads `styles.css`, `insights.css`, `drive-auth.js`,
-   `workout-data.js`, `benchmark-data.js`, `benchmarks.js`, `report-data.js`,
+   `exercise-names.js`, `workout-data.js`, `benchmark-data.js`, `benchmarks.js`, `report-data.js`,
    `report-image.js`, `report.js` and `insights.js`
-   with the same `?v=` parameter, and `index.html` also loads `drive-auth.js`
-   and `benchmark-data.js`. Set every one to the new version whenever any of
+   with the same `?v=` parameter, and `index.html` also loads `drive-auth.js`,
+   `exercise-names.js` and `benchmark-data.js`. Set every one to the new version whenever any of
    those files changes
 6. Commit and deploy
 
 ### Current Version
 
-**Current Version: 1.35.0** (as of 2026-12-28)
+**Current Version: 1.35.1** (as of 2026-12-28)
+
+- 1.35.1: Exercise names, a phone-width picture and the full exercise list.
+  Names: exercises were keyed by lower-case name, so "Pull Ups" and "Pull-Ups" were two exercises and a benchmark fixed to one showed 0 sessions once the other was logged. New `exercise-names.js` (`window.ExerciseNames.key()`), loaded by both pages before the data modules, ignores case, spaces, punctuation and plurals. Always use it to compare names. Saved benchmark choices and old `#exercises/` links are converted on read; stored sessions are not changed.
+  Report: a benchmark lift not trained in the period gives way to another exercise that fits the same slot (`insteadOf`), labelled as such. New "Every exercise" list at the end, by movement. On a phone the picture uses the stacked layout at 360px and 3x; the printout is highlights on sheet one, the list from sheet two.
 
 - 1.35.0: Any dates on the insights page, and a one-page report for a trainer.
   Dates: the period buttons are now 30 d, 90 d, 6 mo, 1 yr and All, and a dates button opens more presets (last 7 days, this month, last full month, last 3 full months, this year, last year) and two date pickers. `WorkoutData.periodRange()` replaces `rangeFor()`: windows are whole local days instead of Monday-aligned weeks, and carry a like-for-like comparison window. The comparison is dropped unless logging had begun within its first tenth. Saved periods from older versions are carried over (4 wk becomes 30 days, 12 wk becomes 90). `timeline()` marks part weeks with `partial` (was `inProgress`) and has a `day` scale. A plateau in "What stands out" no longer looks past the end of the period.

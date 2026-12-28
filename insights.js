@@ -1301,7 +1301,7 @@
     state.exercise = null;
     if (state.tab === "exercises" && rest.length) {
       try {
-        state.exercise = decodeURIComponent(rest.join("/"));
+        state.exercise = window.ExerciseNames.key(decodeURIComponent(rest.join("/")));
       } catch (_) {
         state.exercise = null;
       }

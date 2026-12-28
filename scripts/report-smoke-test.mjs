@@ -34,7 +34,9 @@ const sessions = Array.from({ length: 20 }, (_, week) => 2 + week * 7).flatMap((
   LIFTS.map(([exerciseName, muscleGroup, weight_kg, shift], i) => {
     const reps = 10 + (offset < 28 ? shift : 0);
     return {
-      id: id++, workoutId: 900, workoutName: "Full body", exerciseName, muscleGroup,
+      id: id++, workoutId: 900, workoutName: "Full body", muscleGroup,
+      // Typed differently before the last month: still one exercise.
+      exerciseName: exerciseName === "Pull-Ups" && offset >= 28 ? "Pull Ups" : exerciseName,
       date: `${day(offset)}T07:${10 + i}:00Z`,
       sets: [{ reps, weight_kg }, { reps: reps - 1, weight_kg }, { reps: reps - 1, weight_kg }],
     };
@@ -43,7 +45,7 @@ const sessions = Array.from({ length: 20 }, (_, week) => 2 + week * 7).flatMap((
 const scores = { energy: 7, recovery: 6, joints: 5, enjoyment: 8, motivation: 8 };
 const maintenanceLog = {
   version: 1,
-  settings: { baselineDate: day(100), strength: {}, updatedAt: "2026-12-01T00:00:00.000Z" },
+  settings: { baselineDate: day(100), strength: { pullup: "pull ups" }, updatedAt: "2026-12-01T00:00:00.000Z" },
   entries: [["restingHr", 25, 54], ["restingHr", 3, 51]].map(([metric, offset, value]) => ({
     id: `${metric}-${offset}`, metric, date: day(offset), value, updatedAt: "2026-12-01T00:00:00.000Z",
   })),
@@ -88,7 +90,7 @@ async function assertFits(page, label) {
       outside: [...document.querySelectorAll(".rp-page *, .rp-tools *, .ins-toolbar > *")]
         .filter((el) => el.getBoundingClientRect().width && el.getBoundingClientRect().right > Math.max(right, innerWidth - 14) + 0.5)
         .map((el) => el.className.baseVal ?? el.className),
-      clipped: [...document.querySelectorAll(".ins-tabs a, .rp-cell, .rp-pill, .rp-kpi-value, .rp-list b, .rp-kpi-label, .rp-lift-side, .rp-actions button")]
+      clipped: [...document.querySelectorAll(".ins-tabs a, .rp-cell, .rp-pill, .rp-kpi-value, .rp-list b, .rp-every h4, .rp-kpi-label, .rp-lift-side, .rp-actions button")]
         .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent.trim()),
     };
@@ -128,6 +130,8 @@ try {
   ]);
   assert.match(await page.locator(".rp-benchmarks .rp-row").nth(1).innerText(), /\+30%[\s\S]*\+30%/);
   assert.equal(await page.locator(".rp-lifts .rp-row").count(), 8);
+  assert.equal(await page.locator(".rp-every .rp-row").count(), LIFTS.length);
+  assert.match(await page.locator(".rp-every .rp-row", { hasText: "Seated Cable Row" }).innerText(), /4\s+12\s+112\s+9\.3\s+60 kg\s+6,720 kg/);
   assert.equal(await page.locator(".rp-page .rp-name b").count(), 0, "names are text, never markup");
   assert.match(await text(".rp-body"), /Body weight\s+70\.7 kg\s+from 72\.7, weekly average/);
   assert.match(await text(".rp-body"), /51 bpm\s+from 54[\s\S]*6\.8\/10\s+lowest: joint comfort 5/);
@@ -177,7 +181,7 @@ try {
     await page.locator("#rpNoteInput").fill("A long note. ".repeat(30));
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
     assert.equal(await page.evaluate(() => document.body.classList.contains("light-mode")), true);
-    assert.equal(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), 1);
+    assert.equal(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true })), 2, "highlights, then every exercise");
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     assert.equal(await page.evaluate(() => document.body.classList.contains("light-mode")), false, "the theme comes back");
   }
@@ -212,7 +216,8 @@ try {
     () => {
       navigator.canShare = () => true;
       navigator.share = async ({ files }) => {
-        window.shared = { name: files[0].name, type: files[0].type, size: files[0].size };
+        const { width, height } = await createImageBitmap(files[0]);
+        window.shared = { name: files[0].name, type: files[0].type, size: files[0].size, width, height };
       };
     },
   );
@@ -232,7 +237,19 @@ try {
   const shared = await page.evaluate(() => window.shared);
   assert.equal(shared.type, "image/png");
   assert.ok(shared.size > 50000);
+  assert.equal(shared.width, 1080, "360px wide at 3x: a phone's width, readable without zooming");
+  assert.ok(shared.height > 2 * shared.width);
   assert.equal(await page.locator(".rp-offscreen").count(), 0, "nothing left behind");
+  // iOS draws nothing on a canvas over 16.7 million pixels.
+  const long = await page.evaluate(() => {
+    const el = document.createElement("div");
+    el.style.cssText = "width:360px;height:9000px";
+    document.body.append(el);
+    const { width, height } = window.paintElement(el, 3);
+    el.remove();
+    return { width, height };
+  });
+  assert.ok(long.width * long.height <= 16.7e6 && long.height <= 16384, `canvas too big: ${JSON.stringify(long)}`);
   for (const width of [430, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });
     await page.waitForTimeout(250);
@@ -247,7 +264,7 @@ try {
 
   assert.deepEqual(errors, [], "No browser runtime errors");
   console.log(`${browserName}: report checks passed: figures vs fixture, note, body figures, dates, picture vs page,`);
-  console.log("one-page printout, share sheet, 320/375/393/430/718/1280px, light and dark.");
+  console.log("printout, phone-width picture, share sheet, 320/375/393/430/718/1280px, light and dark.");
 } finally {
   await browser.close();
 }

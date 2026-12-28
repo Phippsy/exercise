@@ -184,7 +184,7 @@ try {
 
   // The first visit fixes which exercises are the benchmarks.
   assert.deepEqual((await logOf(page)).settings.strength, {
-    push: "dumbbell chest press", pullup: "pull-ups", row: "seated cable row", hinge: "romanian deadlift", legs: "leg press",
+    push: "dumbbellchestpress", pullup: "pullup", row: "seatedcablerow", hinge: "romaniandeadlift", legs: "legpress",
   });
 
   // A lift opens to its chart, baseline and recent sessions.

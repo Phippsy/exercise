@@ -5,13 +5,22 @@
  * It paints what the report uses: backgrounds, equal rounded corners, borders,
  * text, and SVG lines, paths, polylines, circles and rects. It does not know
  * about pseudo-elements, shadows, images, gradients, letter-spacing or font features,
- * so keep those out of `.rp-page` at page width. Everything here is
+ * so keep those out of `.rp-page`. Everything here is
  * synchronous: iOS only opens the share sheet shortly after a tap.
  */
-window.paintElement = function (root, scale) {
+window.paintElement = function (root, wantedScale) {
   "use strict";
 
   const origin = root.getBoundingClientRect();
+  // Past these iOS Safari hands back a blank canvas, so a very long report is
+  // drawn a little less sharp instead.
+  const MAX_PIXELS = 16e6;
+  const MAX_SIDE = 16000;
+  const scale = Math.min(
+    wantedScale,
+    Math.sqrt(MAX_PIXELS / (origin.width * origin.height)),
+    MAX_SIDE / Math.max(origin.width, origin.height),
+  );
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(origin.width * scale);
   canvas.height = Math.round(origin.height * scale);

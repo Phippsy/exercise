@@ -1958,8 +1958,8 @@ body.light-mode {
 /* ============================================
    Report tab (report.js)
    `.rp-page` is laid out by its own width: stacked on a phone, one A4 page
-   from 640px. The picture and the printout always use the page layout. At
-   that width keep to what report-image.js can draw.
+   from 640px. The printout always uses the page layout; the picture uses the
+   stacked one on a phone. Keep both to what report-image.js can draw.
    ============================================ */
 
 .rp-actions {
@@ -2199,6 +2199,38 @@ body.light-mode {
   display: block;
 }
 
+.rp-every h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.rp-every h4 i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background-color: var(--c);
+}
+
+.rp-every h4 span {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: var(--font-weight-regular);
+}
+
+.rp-every .rp-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 6px 0;
+  break-inside: avoid;
+}
+
+.rp-every .rp-name {
+  grid-column: auto;
+}
+
 .rp-lifts .rp-name {
   grid-column: auto;
 }
@@ -2258,7 +2290,8 @@ body.light-mode {
   align-self: end;
 }
 
-.rp-lifts .rp-cell {
+.rp-lifts .rp-cell,
+.rp-every .rp-cell {
   display: none;
 }
 
@@ -2519,6 +2552,11 @@ body.light-mode {
     column-gap: 8px;
   }
 
+  .rp-every .rp-head,
+  .rp-every .rp-row {
+    grid-template-columns: minmax(0, 1fr) 52px 36px 62px 58px 68px 84px;
+  }
+
   .rp-page .rp-row > * {
     grid-area: auto;
   }
@@ -2536,7 +2574,8 @@ body.light-mode {
   }
 
   .rp-wide,
-  .rp-lifts .rp-cell {
+  .rp-lifts .rp-cell,
+  .rp-every .rp-cell {
     display: block;
   }
 
@@ -2544,7 +2583,8 @@ body.light-mode {
     display: none;
   }
 
-  .rp-lifts .rp-row {
+  .rp-lifts .rp-row,
+  .rp-every .rp-row {
     padding: 2px 0;
   }
 
@@ -2599,5 +2639,14 @@ body.light-mode {
     zoom: var(--rp-zoom, 1);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  .rp-every {
+    break-before: page;
+    margin-top: 0;
+  }
+
+  .rp-every h4 {
+    break-after: avoid;
   }
 }

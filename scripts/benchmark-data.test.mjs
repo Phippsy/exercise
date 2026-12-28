@@ -8,6 +8,7 @@ import vm from "node:vm";
 
 const require = createRequire(import.meta.url);
 const WD = require("../workout-data.js");
+const NAMES = require("../exercise-names.js");
 const BD = require("../benchmark-data.js");
 
 const NOW = new Date("2026-12-16T12:00:00Z"); // a Wednesday
@@ -28,7 +29,7 @@ const sessionsFor = (exerciseName, rows) =>
   }));
 const benchmark = (rows, baselineDate, name = "Dumbbell Chest Press") => {
   const ds = WD.build({ sessions: sessionsFor(name, rows) });
-  return BD.strengthBenchmark(ds.exercises.get(name.toLowerCase()), baselineDate);
+  return BD.strengthBenchmark(ds.exercises.get(NAMES.key(name)), baselineDate);
 };
 const logWith = (entries, extra = {}) => {
   const log = BD.normalizeLog(extra);
@@ -45,7 +46,7 @@ test("benchmark slots pick the user's own exercises and avoid lookalikes", () =>
     ["Seated Cable Row", 9], ["TRX Scap Row", 30], ["Close-Grip Cable Row", 7],
     ["Stiff-Leg Deadlift / RDL", 2], ["Single-Leg Romanian Deadlift", 8], ["Stiff-Leg Deadlift", 7],
     ["Leg Press", 10], ["Leg Press (quad bias)", 12], ["TRX Assisted Squat", 20],
-  ].map(([name, sessions]) => ({ key: name.toLowerCase(), name, sessions, lastTs: 1 }));
+  ].map(([name, sessions]) => ({ key: NAMES.key(name), name, sessions, lastTs: 1 }));
   const pick = (log) => BD.resolveStrength(log, names).map((s) => s.name);
   assert.deepEqual(pick(BD.normalizeLog()), [
     "Dumbbell Chest Press", "Pull-Ups", "Seated Cable Row", "Stiff-Leg Deadlift / RDL", "Leg Press",
@@ -59,7 +60,7 @@ test("benchmark slots pick the user's own exercises and avoid lookalikes", () =>
   ]);
   // The tracker resolves from raw session records and must agree.
   const raw = BD.candidatesFromSessions(sessionsFor("Pull-Ups", [[3, [[8, 0]]], [1, [[9, 0]]]]));
-  assert.deepEqual(raw.map((c) => [c.key, c.sessions]), [["pull-ups", 2]]);
+  assert.deepEqual(raw.map((c) => [c.key, c.sessions]), [["pullup", 2]]);
 });
 
 test("a session is judged on its first working set, not its warm-ups", () => {
@@ -356,7 +357,7 @@ test("the tracker carries the benchmark log through Drive merge, pull and backup
       setItem: (key, value) => storage.set(key, String(value)),
     },
   });
-  for (const file of ["../benchmark-data.js", "../app.js"]) {
+  for (const file of ["../exercise-names.js", "../benchmark-data.js", "../app.js"]) {
     vm.runInContext(readFileSync(new URL(file, import.meta.url), "utf8"), context);
   }
   const tracker = vm.runInContext("Object.create(WorkoutTracker.prototype)", context);
