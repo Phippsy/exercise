@@ -90,7 +90,7 @@ async function assertFits(page, label) {
       outside: [...document.querySelectorAll(".rp-page *, .rp-tools *, .ins-toolbar > *")]
         .filter((el) => el.getBoundingClientRect().width && el.getBoundingClientRect().right > Math.max(right, innerWidth - 14) + 0.5)
         .map((el) => el.className.baseVal ?? el.className),
-      clipped: [...document.querySelectorAll(".ins-tabs a, .rp-cell, .rp-pill, .rp-kpi-value, .rp-list b, .rp-every h4, .rp-kpi-label, .rp-lift-side, .rp-actions button")]
+      clipped: [...document.querySelectorAll(".ins-tabs a, .rp-cell, .rp-pill, .rp-kpi-value, .rp-list b, .rp-every summary, .rp-kpi-label, .rp-lift-side, .rp-mix small, .rp-verdict, .rp-actions button")]
         .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent.trim()),
     };
@@ -119,8 +119,9 @@ try {
   assert.equal(await text("#rpDates"), "17 Nov to 16 Dec 2026");
   assert.match(await text(".rp-compare"), /30 days\s+Compared with 18 Oct to 16 Nov 2026/);
   // Inside: 2, 9, 16 and 23 days ago. Before: 30, 37, 44, 51 and 58.
-  assert.match(await text(".rp-headline"), /^4 workouts in 30 days, 0\.9 a week\. That compares with 5 in the prior 30 days\. Benchmark lifts: 2 up, 2 holding, 1 down \(Romanian Deadlift\)\./);
+  assert.match(await text(".rp-headline"), /^4 workouts, 0\.9 a week\.\s+Benchmark lifts: 2 up, 2 holding, 1 down \(Romanian Deadlift\)\./);
   const kpis = await page.locator(".rp-kpis .rp-kpi-value").allInnerTexts();
+  assert.match(await text(".rp-kpis"), /^Workouts\s+4\s+was 5/);
   assert.deepEqual(kpis.slice(0, 3), ["4", "4", String(4 * LIFTS.length * 3)]);
   const benchmarks = await page.locator(".rp-benchmarks .rp-row").evaluateAll((rows) =>
     rows.map((row) => [row.querySelector(".rp-name").firstChild.data, row.querySelector(".rp-pill").textContent]));
@@ -133,7 +134,7 @@ try {
   assert.equal(await page.locator(".rp-every .rp-row").count(), LIFTS.length);
   assert.match(await page.locator(".rp-every .rp-row", { hasText: "Seated Cable Row" }).innerText(), /4\s+12\s+112\s+9\.3\s+60 kg\s+6,720 kg/);
   assert.equal(await page.locator(".rp-page .rp-name b").count(), 0, "names are text, never markup");
-  assert.match(await text(".rp-body"), /Body weight\s+70\.7 kg\s+from 72\.7, weekly average/);
+  assert.match(await text(".rp-body"), /Body weight\s+70\.7 kg\s+from 72\.7, weekly avg/);
   assert.match(await text(".rp-body"), /51 bpm\s+from 54[\s\S]*6\.8\/10\s+lowest: joint comfort 5/);
 
   // ---- Note and body figures: shown on the page, and remembered ----
@@ -230,6 +231,13 @@ try {
   assert.deepEqual(small, [], "tap targets are at least 44px high");
   assert.ok((await page.locator(".rp-page").boundingBox()).y < 630, "the report starts on the first screen");
   assert.equal(await page.locator(".rp-lifts .rp-cell").first().isVisible(), false);
+  assert.match(await page.locator(".rp-benchmarks .rp-row").nth(1).innerText(), /^Pull-Ups\s+10 → 13 reps in a set[\s\S]*Up\s+\+30%$/);
+  const sections = await page.locator(".rp-page .rp-section:visible h3").allInnerTexts();
+  assert.deepEqual(sections.map((s) => s.replace(/per .*/, "")), ["Worth talking about", "Strength benchmarks", "New personal bests", "Sets ", "Training mix", "Body and recovery", "Most trained", "Every exercise"]);
+  // The full list is folded by movement, and a tap opens one.
+  assert.equal(await page.locator(".rp-every .rp-row:visible").count(), 0);
+  await page.locator(".rp-every summary", { hasText: "Legs" }).tap();
+  assert.equal(await page.locator(".rp-every .rp-row:visible").count(), 2);
   assert.match(await page.locator(".rp-lifts .rp-row").first().innerText(), /13 sessions · 39 sets · 364 reps\s+15 kg × 10\s+9 to 10 a set/);
   assert.equal(await page.locator('[data-rp-action="image"]').innerText(), "Share picture");
   await page.locator('[data-rp-action="image"]').tap();

@@ -203,14 +203,14 @@ The **Report** tab sums up any period:
 
 | Section | What it shows |
 | --- | --- |
-| Summary and totals | Workouts, training days, sets, reps, volume and new bests, with the change from the period before |
-| Strength benchmarks | Each lift chosen on the Benchmarks tab: where it stood going into the period, where it is now, and the change since your baseline date |
-| Sets, reps and loads | The eight exercises trained most often: sessions, sets, total reps, reps a set, best set and trend |
-| Sets per week, training mix, personal bests | Consistency, push / pull / legs / core split, rep ranges, and the biggest new bests |
-| Body and recovery | Body weight, resting heart rate, VO₂ max and check-ins from the period. Untick it to leave it out |
-| Worth talking about | Gaps, plateaus and dropped exercises from **What stands out** |
-| Every exercise | At the end: each exercise in the period by movement, with sessions, sets, reps, average reps, average weight and volume |
+| Summary and totals | Workouts a week, benchmark lifts and new bests in a line each, then totals with the period before |
 | Name and note | Whose report it is, shown in the title, and anything you type for your trainer. Remembered on this device; clear the name to leave it out |
+| Worth talking about | Gaps, plateaus and dropped exercises from **What stands out** |
+| Strength benchmarks | Each lift chosen on the Benchmarks tab: where it stood going into the period, where it is now, and the change since your baseline date |
+| Personal bests, sets per week, training mix | The biggest new bests, consistency, push / pull / legs / core split and rep ranges |
+| Body and recovery | Body weight, resting heart rate, VO₂ max and check-ins from the period. Untick it to leave it out |
+| Most trained | The eight exercises trained most often: sessions, sets, total reps, reps a set, best set and trend |
+| Every exercise | Each exercise in the period by movement, with sessions, sets, reps, average reps, average weight and volume. On a phone it starts folded, one line for each movement |
 
 **Share link** gives your trainer a page of their own (`report.html`) with the
 same report. They can change the dates and tap any exercise for its whole

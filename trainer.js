@@ -80,6 +80,7 @@
           : `<section class="ins-card tr-empty"><h2>No training in these dates</h2><p>Nothing was logged from ${rangeText(range)}. Try a longer period.</p></section>`
       }
       <p class="tr-foot">Updated ${fmtDate(WD.parseDayKey(share.day), { year: true })}. Training from ${fmtDate(ds.firstTs, { year: true })} onwards. This page is read-only.</p>`;
+    window.ReportView.fold(app);
     const chips = $(".tr-chips");
     chips.scrollLeft = scrolled;
     const on = $('[aria-pressed="true"]', chips);

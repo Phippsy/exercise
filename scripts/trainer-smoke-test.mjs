@@ -174,7 +174,7 @@ const fits = async (page, label) => {
       page: document.documentElement.scrollWidth > innerWidth,
       sheet: Boolean(dialog && dialog.scrollWidth > dialog.clientWidth),
       // An exercise name's tap area is its whole row.
-      small: !matchMedia("(pointer: coarse)").matches ? [] : [...(dialog || document).querySelectorAll("button, input")]
+      small: !matchMedia("(pointer: coarse)").matches ? [] : [...(dialog || document).querySelectorAll("button, input, summary")]
         .map((el) => (el.matches(".rp-open") ? el.offsetParent : el))
         .filter((el) => el.getBoundingClientRect().width && el.getBoundingClientRect().height < 43.5)
         .map((el) => `${el.className || el.name || el.textContent.trim()} ${el.getBoundingClientRect().height}`),
@@ -207,7 +207,10 @@ for (const [name, options] of views) {
   assert.equal(await page.evaluate(() => localStorage.length), 0, "keeps nothing in the trainer's browser");
   await fits(page, name);
   await page.screenshot({ path: `${shots}/trainer-${name}.png`, fullPage: true });
-  await page.locator(".rp-every [data-exercise]", { hasText: "Seated Cable Row" }).click();
+  const pull = page.locator(".rp-every details", { hasText: "Seated Cable Row" });
+  if (!(await pull.evaluate((el) => el.open))) await pull.locator("summary").click();
+  await fits(page, `${name} opened list`);
+  await pull.locator("[data-exercise]", { hasText: "Seated Cable Row" }).click();
   await page.locator("dialog[open] .tr-chart svg").waitFor();
   await page.waitForTimeout(900);
   await fits(page, `${name} exercise`);
@@ -239,6 +242,7 @@ await trainer.locator(".tr-pick button").click();
 await trainer.locator('[data-pick][aria-pressed="true"]', { hasText: "17 Oct" }).waitFor();
 
 // Drilling in: every session, measures, scrubbing, and the back gesture.
+await trainer.locator(".rp-every summary", { hasText: "Legs" }).click();
 await trainer.locator(".rp-every [data-exercise]", { hasText: "Romanian Deadlift" }).click();
 const sheet = trainer.locator("dialog[open]");
 assert.match(await sheet.innerText(), /40 sessions/);
@@ -258,6 +262,16 @@ await trainer.goBack();
 await sheet.waitFor({ state: "detached" }).catch(() => {});
 assert.equal(await trainer.locator("dialog[open]").count(), 0, "back closes the history");
 assert.equal(await trainer.locator(".tr-report").count(), 1);
+await trainer.locator('[data-period="90"]').click();
+await trainer.locator('[data-period="90"][aria-pressed="true"]').waitFor();
+assert.deepEqual(await trainer.locator(".rp-every details").evaluateAll((els) => els.filter((el) => el.open).map((el) => el.dataset.group)),
+  ["legs"], "a movement left open stays open when the dates change");
+// Paper gets the whole list, then the page goes back to how it was.
+const openGroups = () => trainer.locator(".rp-every details[open]").count();
+await trainer.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+assert.equal(await openGroups(), 4);
+await trainer.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+assert.equal(await openGroups(), 1);
 
 // ---- A new workout reaches the trainer after the next sync ----
 await app.goto(`${baseURL}/index.html`);
@@ -269,7 +283,7 @@ await app.evaluate(async (extra) => {
 }, { ...session(0, ["Brand New Lift", "Chest", 30, 0], 0, 0) });
 assert.notEqual(shareFile().text, before);
 await trainer.reload();
-await trainer.locator(".rp-every [data-exercise]", { hasText: "Brand New Lift" }).waitFor();
+await trainer.locator(".rp-every [data-exercise]", { hasText: "Brand New Lift" }).waitFor({ state: "attached" });
 const writes = drive.calls.length;
 await app.evaluate(() => window.ShareDrive.publish(window.DriveAuth.token()));
 assert.equal(drive.calls.length, writes, "nothing new, nothing sent");

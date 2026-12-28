@@ -38,6 +38,7 @@ window.ReportTab = function (ui) {
     host.className = "rp-offscreen";
     host.style.width = `${width}px`;
     host.appendChild(main.querySelector(".rp-page").cloneNode(true));
+    host.querySelectorAll("details").forEach((el) => { el.open = true; });
     document.body.appendChild(host);
     try {
       return use(host.firstChild);
@@ -258,6 +259,7 @@ window.ReportTab = function (ui) {
         }
       </section>
       <article class="ins-card rp-page" aria-label="Training report">${View.page(data, range, ui.periodWords(range), options)}</article>`;
+    View.fold(main);
     drawLink();
     refreshSoon();
   }

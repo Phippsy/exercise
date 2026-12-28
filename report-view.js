@@ -43,13 +43,15 @@ window.ReportView = (function () {
     untrained: ["Not trained", "level"],
   };
 
+  // [what, how it went], one line each.
   function headline(data) {
-    const { current, previous, benchmarks, bests } = data;
+    const { current, benchmarks, bests } = data;
     const lines = [];
-    let first = `${plural(current.workouts, "workout")} in ${plural(range.days, "day")}`;
-    if (range.days >= 14) first += `, ${fmtNum(current.workouts / range.weeks)} a week`;
-    if (previous) first += `. That compares with ${fmtInt(previous.workouts)} in ${words.prior}`;
-    lines.push(`${first}.`);
+    const rate = range.days >= 14 ? `, ${fmtNum(current.workouts / range.weeks)} a week` : ` in ${plural(range.days, "day")}`;
+    lines.push([
+      plural(current.workouts, "workout"),
+      `${rate}.`,
+    ]);
 
     const named = (tone) => benchmarks.filter((b) => b.tone === tone).map((b) => b.name);
     const [up, level, down] = ["up", "level", "down"].map(named);
@@ -58,14 +60,15 @@ window.ReportView = (function () {
       if (up.length) parts.push(`${up.length} up`);
       if (level.length) parts.push(`${level.length} holding`);
       if (down.length) parts.push(`${down.length} down (${joinNames(down)})`);
-      lines.push(`Benchmark lifts: ${parts.join(", ")}.`);
+      lines.push(["Benchmark lifts", `: ${parts.join(", ")}.`]);
     }
     if (bests.length) {
       const top = bests[0];
       const unit = top.type === "weight" ? " kg" : " reps";
-      lines.push(
-        `New bests on ${plural(bests.length, "exercise")}, the biggest on ${top.name}: ${fmtNum(top.to)}${unit}, from ${fmtNum(top.from)}.`,
-      );
+      lines.push([
+        "New bests",
+        ` on ${plural(bests.length, "exercise")}. Biggest: ${top.name}, ${fmtNum(top.to)}${unit} from ${fmtNum(top.from)}.`,
+      ]);
     }
     return lines;
   }
@@ -80,8 +83,8 @@ window.ReportView = (function () {
     const tile = (label, key, format = fmtInt) => {
       let sub = "";
       if (previous) {
-        const diff = Math.round(current[key] - previous[key]);
-        sub = diff ? `${diff > 0 ? "+" : "−"}${format(Math.abs(diff))}` : "same";
+        const [now, before] = [format(current[key]), format(previous[key])];
+        sub = now === before ? "same" : `was ${before}`;
       }
       return `<div class="rp-kpi"><span class="rp-kpi-label">${label}</span><span class="rp-kpi-value">${format(current[key])}</span>${sub ? `<span class="rp-kpi-sub">${sub}</span>` : ""}</div>`;
     };
@@ -121,24 +124,31 @@ window.ReportView = (function () {
       : "";
     const unitOf = (r) =>
       r.unit === "kg" ? "est. 1RM, kg" : r.basis === "rir" ? "reps to failure" : "reps in a set";
+    // "33.3 → 34.8 kg est. 1RM"
+    const story = (r) => {
+      const unit = r.unit === "kg" ? "kg est. 1RM" : unitOf(r);
+      const from = r.from == null ? "" : `${fmtNum(r.from)}${r.fromInside ? "*" : ""}`;
+      if (r.now == null) return from ? `was ${from} ${unit}` : "";
+      return `${from ? `${from} → ` : ""}<strong>${fmtNum(r.now)}</strong> ${unit}`;
+    };
     const body = rows
       .map((r) => {
         const [text, tone] = TONES[r.tone];
         return `<li class="rp-row">
-          <span class="rp-name">${nameOf(r)}<small>${r.slot} · ${unitOf(r)}${r.insteadOf ? ` · in place of ${esc(r.insteadOf)}, not trained` : ""}<span class="rp-narrow">${plural(r.sessions, "session")}</span></small></span>
-          ${cell("Sessions", fmtInt(r.sessions), "rp-wide")}
+          <span class="rp-name">${nameOf(r)}<small><span class="rp-wide">${r.slot} · ${unitOf(r)}</span><span class="rp-narrow rp-story">${story(r)}</span>${r.insteadOf ? `<span class="rp-wide"> · </span><span>in place of ${esc(r.insteadOf)}, not trained</span>` : ""}${r.sinceBaseline == null ? "" : `<span class="rp-narrow">${fmtPct(r.sinceBaseline)} ${sinceLabel.replace("Since", "since")}</span>`}</small></span>
+          ${cell("Sessions", fmtInt(r.sessions))}
           ${cell("Going in", r.from == null ? "—" : `${fmtNum(r.from)}${r.fromInside ? "*" : ""}`)}
           ${cell("Now", r.now == null ? "—" : fmtNum(r.now), "is-strong")}
           <span class="rp-cell rp-cell-spark">${r.sessions ? spark(r.series.slice(-12), r.from) : ""}</span>
           ${cell("Change", r.change == null ? "—" : fmtPct(r.change), `is-${tone}`)}
           ${since ? cell(sinceLabel, r.sinceBaseline == null ? "—" : fmtPct(r.sinceBaseline)) : ""}
-          <span class="rp-pill is-${tone}">${text}</span>
+          <span class="rp-verdict"><span class="rp-pill is-${tone}">${text}</span>${r.change == null ? "" : `<span class="rp-narrow is-${tone}">${fmtPct(r.change)}</span>`}</span>
         </li>`;
       })
       .join("");
     return section(
       "Strength benchmarks",
-      `First working set of each lift. Going in: middle of the last three sessions before the period. Now: middle of the last three in it.${rows.some((r) => r.fromInside) ? " * No earlier sessions, so its first ones here are the start point." : ""}`,
+      `Going into the period, and now.${rows.some((r) => r.fromInside) ? " * Not trained before it, so this is its first sessions here." : ""}`,
       `<div class="rp-head" aria-hidden="true"><span>Lift</span><span>Sessions</span><span>Going in</span><span>Now</span><span></span><span>Change</span>${since ? `<span>${sinceLabel}</span>` : ""}<span></span></div><ul class="rp-rows">${body}</ul>`,
       `rp-benchmarks${since ? " has-since" : ""}`,
     );
@@ -166,11 +176,11 @@ window.ReportView = (function () {
       .join("");
     const shown =
       data.liftCount > data.lifts.length
-        ? `The ${data.lifts.length} trained most often, of ${data.liftCount}`
-        : "Every exercise in the period";
+        ? `Top ${data.lifts.length} of ${data.liftCount}, with best set and trend`
+        : "Every exercise in the period, with best set and trend";
     return section(
-      "Sets, reps and loads",
-      `${shown}. Trend is estimated 1RM on weighted lifts, best set on bodyweight moves.`,
+      "Most trained",
+      shown,
       `<div class="rp-head" aria-hidden="true"><span>Exercise</span><span>Sessions</span><span>Sets</span><span>Total reps</span><span>Reps a set</span><span>Best set</span><span></span><span>Trend</span></div><ul class="rp-rows">${body}</ul>`,
       "rp-lifts",
     );
@@ -264,7 +274,7 @@ window.ReportView = (function () {
             ? `lowest: ${f.lowest.label.toLowerCase()} ${fmtNum(f.lowest.score)}`
             : f.from == null
               ? plural(f.count, "reading")
-              : `from ${fmtNum(f.from)}${f.key === "bodyWeight" ? ", weekly average" : ""}`;
+              : `from ${fmtNum(f.from)}${f.key === "bodyWeight" ? ", weekly avg" : ""}`;
         return `<div class="rp-kpi"><span class="rp-kpi-label">${BODY_LABELS[f.key]}</span><span class="rp-kpi-value">${fmtNum(f.to)}<small>${unit}</small></span><span class="rp-kpi-sub">${sub}</span></div>`;
       })
       .join("");
@@ -281,7 +291,7 @@ window.ReportView = (function () {
       "Worth talking about",
       "",
       `<ul class="rp-points">${items
-        .map((item) => `<li><strong>${esc(item.title)}.</strong> ${esc(item.detail)}</li>`)
+        .map((item) => `<li class="is-${item.tone}"><strong>${esc(item.title)}.</strong> ${esc(item.detail)}</li>`)
         .join("")}</ul>`,
     );
   }
@@ -312,12 +322,12 @@ window.ReportView = (function () {
             </li>`;
           })
           .join("");
-        return `<h4 class="ins-c-${group.key}"><i></i>${group.label}<span>${plural(group.rows.length, "exercise")} · ${plural(sets, "set")}</span></h4><ul class="rp-rows">${rows}</ul>`;
+        return `<details open data-group="${group.key}"><summary class="ins-c-${group.key}"><i></i><b>${group.label}</b><span>${plural(group.rows.length, "exercise")} · ${plural(sets, "set")}</span><svg class="rp-fold" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><polyline points="2,4 6,8 10,4"/></svg></summary><ul class="rp-rows">${rows}</ul></details>`;
       })
       .join("");
     return section(
       "Every exercise",
-      `All ${data.allLifts.length} in the period. Averages are reps a set, and weight per rep.`,
+      `All ${data.allLifts.length} in the period, by movement`,
       `<div class="rp-head" aria-hidden="true"><span>Exercise</span><span>Sessions</span><span>Sets</span><span>Total reps</span><span>Avg reps</span><span>Avg weight</span><span>Volume</span></div>${body}`,
       "rp-every",
     );
@@ -330,9 +340,39 @@ window.ReportView = (function () {
       ? `<h3>Note</h3><p>${esc(text.trim()).replace(/\n+/g, "<br>")}</p>`
       : "";
 
+  // On a phone the full list starts folded, a line for each movement. The
+  // ones opened stay open when the dates change.
+  const unfolded = new Set();
+  function fold(root) {
+    const head = root.querySelector(".rp-every .rp-head");
+    if (!head || getComputedStyle(head).display !== "none") return;
+    root.querySelectorAll("details").forEach((el) => { el.open = unfolded.has(el.dataset.group); });
+  }
+  document.addEventListener("click", (event) => {
+    const summary = event.target.closest(".rp-every summary");
+    if (!summary) return;
+    const { open, dataset } = summary.parentElement;
+    if (open) unfolded.delete(dataset.group);
+    else unfolded.add(dataset.group);
+  });
+
+  // Paper can't be tapped, so everything is printed open.
+  let folded = [];
+  window.addEventListener("beforeprint", () => {
+    const closed = [...document.querySelectorAll(".rp-page details:not([open])")];
+    folded.push(...closed);
+    closed.forEach((el) => { el.open = true; });
+  });
+  window.addEventListener("afterprint", () => {
+    folded.forEach((el) => { el.open = false; });
+    folded = [];
+  });
+
   /**
-   * `data` is ReportData.build(). `settings`: { name, note, body, open }: whose report it is, the note,
-   * whether to show body figures, and whether names are buttons.
+   * `data` is ReportData.build(). `settings`: { name, note, body, open }:
+   * whose report it is, the note, whether to show body figures, and whether
+   * names are buttons. The order is what a trainer needs first, then detail.
+   * Call fold() once it is on the page.
    */
   function page(data, nextRange, nextWords, settings) {
     range = nextRange;
@@ -344,16 +384,16 @@ window.ReportView = (function () {
         <div><h2 id="rpTitle">${esc(title(options.name))}</h2><p class="rp-dates" id="rpDates">${rangeText(range)}</p></div>
         <p class="rp-compare">${plural(range.days, "day")}${comparison ? `<br>${comparison}` : ""}</p>
       </header>
-      <p class="rp-headline">${headline(data).map(esc).join(" ")}</p>
+      <ul class="rp-headline">${headline(data).map(([what, how]) => `<li><b>${esc(what)}</b>${esc(how)}</li>`).join("")}</ul>
       ${kpis(data)}
+      <div class="rp-duo"><section class="rp-section rp-note" id="rpNote"${note(options.note) ? "" : " hidden"}>${note(options.note)}</section>${pointsSection(data)}</div>
       ${benchmarkSection(data)}
-      ${liftSection(data)}
-      <div class="rp-trio">${loadSection(data)}${mixSection(data)}${bestSection(data)}</div>
+      <div class="rp-trio">${bestSection(data)}${loadSection(data)}${mixSection(data)}</div>
       ${bodySection(data)}
-      <div class="rp-duo">${pointsSection(data)}<section class="rp-section rp-note" id="rpNote"${note(options.note) ? "" : " hidden"}>${note(options.note)}</section></div>
+      ${liftSection(data)}
       ${everySection(data)}
-      <p class="rp-foot">From my workout log. Volume is weight × reps. Estimated 1RM (Epley) is a trend, not a tested max. Up or down means 5% or more.</p>`;
+      <p class="rp-foot">From my workout log. Volume is weight × reps. Estimated 1RM (Epley) is a trend, not a tested max. Benchmarks use the first working set: the middle of the last three sessions before the period, then of the last three in it. Trend is estimated 1RM on weighted lifts, best set on bodyweight moves. Up or down means 5% or more.</p>`;
   }
 
-  return { page, note, title };
+  return { page, fold, note, title };
 })();
