@@ -145,7 +145,9 @@ Examples:
 
 ### Current Version
 
-**Current Version: 1.38.0** (as of 2026-12-28)
+**Current Version: 1.38.1** (as of 2026-12-28)
+
+- 1.38.1: "Every exercise" starts with every movement open, on phones too. Folding one away is remembered while the page is open.
 
 - 1.38.0: The report is laid out for skimming. Order: summary, note, talking points, benchmarks, bests, volume, body, most trained, every exercise. On narrow cards each section has a band above it and a larger heading, benchmark rows are two lines, and "Every exercise" folds by movement (`ReportView.fold()`, called after each render; the picture and the printout open it). Totals show the earlier figure ("was 30") rather than a bare difference. Explanations of how figures are worked out live in the footer.
 

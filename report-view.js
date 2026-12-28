@@ -340,20 +340,18 @@ window.ReportView = (function () {
       ? `<h3>Note</h3><p>${esc(text.trim()).replace(/\n+/g, "<br>")}</p>`
       : "";
 
-  // On a phone the full list starts folded, a line for each movement. The
-  // ones opened stay open when the dates change.
-  const unfolded = new Set();
+  // The full list starts open. A movement folded away stays folded when the
+  // dates change.
+  const closedGroups = new Set();
   function fold(root) {
-    const head = root.querySelector(".rp-every .rp-head");
-    if (!head || getComputedStyle(head).display !== "none") return;
-    root.querySelectorAll("details").forEach((el) => { el.open = unfolded.has(el.dataset.group); });
+    root.querySelectorAll("details").forEach((el) => { el.open = !closedGroups.has(el.dataset.group); });
   }
   document.addEventListener("click", (event) => {
     const summary = event.target.closest(".rp-every summary");
     if (!summary) return;
     const { open, dataset } = summary.parentElement;
-    if (open) unfolded.delete(dataset.group);
-    else unfolded.add(dataset.group);
+    if (open) closedGroups.add(dataset.group);
+    else closedGroups.delete(dataset.group);
   });
 
   // Paper can't be tapped, so everything is printed open.

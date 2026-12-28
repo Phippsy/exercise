@@ -208,8 +208,6 @@ for (const [name, options] of views) {
   await fits(page, name);
   await page.screenshot({ path: `${shots}/trainer-${name}.png`, fullPage: true });
   const pull = page.locator(".rp-every details", { hasText: "Seated Cable Row" });
-  if (!(await pull.evaluate((el) => el.open))) await pull.locator("summary").click();
-  await fits(page, `${name} opened list`);
   await pull.locator("[data-exercise]", { hasText: "Seated Cable Row" }).click();
   await page.locator("dialog[open] .tr-chart svg").waitFor();
   await page.waitForTimeout(900);
@@ -242,7 +240,7 @@ await trainer.locator(".tr-pick button").click();
 await trainer.locator('[data-pick][aria-pressed="true"]', { hasText: "17 Oct" }).waitFor();
 
 // Drilling in: every session, measures, scrubbing, and the back gesture.
-await trainer.locator(".rp-every summary", { hasText: "Legs" }).click();
+await trainer.locator(".rp-every summary", { hasText: "Core" }).click();
 await trainer.locator(".rp-every [data-exercise]", { hasText: "Romanian Deadlift" }).click();
 const sheet = trainer.locator("dialog[open]");
 assert.match(await sheet.innerText(), /40 sessions/);
@@ -264,14 +262,14 @@ assert.equal(await trainer.locator("dialog[open]").count(), 0, "back closes the 
 assert.equal(await trainer.locator(".tr-report").count(), 1);
 await trainer.locator('[data-period="90"]').click();
 await trainer.locator('[data-period="90"][aria-pressed="true"]').waitFor();
-assert.deepEqual(await trainer.locator(".rp-every details").evaluateAll((els) => els.filter((el) => el.open).map((el) => el.dataset.group)),
-  ["legs"], "a movement left open stays open when the dates change");
+assert.deepEqual(await trainer.locator(".rp-every details").evaluateAll((els) => els.filter((el) => !el.open).map((el) => el.dataset.group)),
+  ["core"], "a movement folded away stays folded when the dates change");
 // Paper gets the whole list, then the page goes back to how it was.
 const openGroups = () => trainer.locator(".rp-every details[open]").count();
 await trainer.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
 assert.equal(await openGroups(), 4);
 await trainer.evaluate(() => window.dispatchEvent(new Event("afterprint")));
-assert.equal(await openGroups(), 1);
+assert.equal(await openGroups(), 3);
 
 // ---- A new workout reaches the trainer after the next sync ----
 await app.goto(`${baseURL}/index.html`);
@@ -283,7 +281,7 @@ await app.evaluate(async (extra) => {
 }, { ...session(0, ["Brand New Lift", "Chest", 30, 0], 0, 0) });
 assert.notEqual(shareFile().text, before);
 await trainer.reload();
-await trainer.locator(".rp-every [data-exercise]", { hasText: "Brand New Lift" }).waitFor({ state: "attached" });
+await trainer.locator(".rp-every [data-exercise]", { hasText: "Brand New Lift" }).waitFor();
 const writes = drive.calls.length;
 await app.evaluate(() => window.ShareDrive.publish(window.DriveAuth.token()));
 assert.equal(drive.calls.length, writes, "nothing new, nothing sent");

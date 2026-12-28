@@ -210,7 +210,7 @@ The **Report** tab sums up any period:
 | Personal bests, sets per week, training mix | The biggest new bests, consistency, push / pull / legs / core split and rep ranges |
 | Body and recovery | Body weight, resting heart rate, VO₂ max and check-ins from the period. Untick it to leave it out |
 | Most trained | The eight exercises trained most often: sessions, sets, total reps, reps a set, best set and trend |
-| Every exercise | Each exercise in the period by movement, with sessions, sets, reps, average reps, average weight and volume. On a phone it starts folded, one line for each movement |
+| Every exercise | Each exercise in the period by movement, with sessions, sets, reps, average reps, average weight and volume. Tap a movement to fold it away |
 
 **Share link** gives your trainer a page of their own (`report.html`) with the
 same report. They can change the dates and tap any exercise for its whole

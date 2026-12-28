@@ -234,10 +234,10 @@ try {
   assert.match(await page.locator(".rp-benchmarks .rp-row").nth(1).innerText(), /^Pull-Ups\s+10 → 13 reps in a set[\s\S]*Up\s+\+30%$/);
   const sections = await page.locator(".rp-page .rp-section:visible h3").allInnerTexts();
   assert.deepEqual(sections.map((s) => s.replace(/per .*/, "")), ["Worth talking about", "Strength benchmarks", "New personal bests", "Sets ", "Training mix", "Body and recovery", "Most trained", "Every exercise"]);
-  // The full list is folded by movement, and a tap opens one.
-  assert.equal(await page.locator(".rp-every .rp-row:visible").count(), 0);
+  // The full list starts open, and a tap folds one movement away.
+  assert.equal(await page.locator(".rp-every .rp-row:visible").count(), LIFTS.length);
   await page.locator(".rp-every summary", { hasText: "Legs" }).tap();
-  assert.equal(await page.locator(".rp-every .rp-row:visible").count(), 2);
+  assert.equal(await page.locator(".rp-every .rp-row:visible").count(), LIFTS.length - 2);
   assert.match(await page.locator(".rp-lifts .rp-row").first().innerText(), /13 sessions · 39 sets · 364 reps\s+15 kg × 10\s+9 to 10 a set/);
   assert.equal(await page.locator('[data-rp-action="image"]').innerText(), "Share picture");
   await page.locator('[data-rp-action="image"]').tap();
