@@ -133,8 +133,8 @@ window.ReportTab = function (ui) {
       .map((r) => {
         const [text, tone] = TONES[r.tone];
         return `<li class="rp-row">
-          <span class="rp-name">${esc(r.name)}<small>${r.slot} · ${unitOf(r)}</small></span>
-          ${cell("Sessions", fmtInt(r.sessions))}
+          <span class="rp-name">${esc(r.name)}<small>${r.slot} · ${unitOf(r)}<span class="rp-narrow">${plural(r.sessions, "session")}</span></small></span>
+          ${cell("Sessions", fmtInt(r.sessions), "rp-wide")}
           ${cell("Going in", r.from == null ? "—" : `${fmtNum(r.from)}${r.fromInside ? "*" : ""}`)}
           ${cell("Now", r.now == null ? "—" : fmtNum(r.now), "is-strong")}
           <span class="rp-cell rp-cell-spark">${r.sessions ? spark(r.series.slice(-12), r.from) : ""}</span>
@@ -160,7 +160,8 @@ window.ReportTab = function (ui) {
         const best = r.weighted ? `${fmtNum(r.best.weight)} kg × ${r.best.reps}` : `${fmtInt(r.best.reps)} reps`;
         const tone = RD.toneOf(r.change);
         return `<li class="rp-row">
-          <span class="rp-name">${esc(r.name)}</span>
+          <span class="rp-name">${esc(r.name)}<small class="rp-narrow">${plural(r.sessions, "session")} · ${plural(r.sets, "set")} · ${plural(r.reps, "rep")}</small></span>
+          <span class="rp-lift-side rp-narrow"><b>${best}</b><small>${reps} a set${r.change == null ? "" : ` · <span class="is-${tone}">${fmtPct(r.change)}</span>`}</small></span>
           ${cell("Sessions", fmtInt(r.sessions))}
           ${cell("Sets", fmtInt(r.sets))}
           ${cell("Total reps", fmtInt(r.reps))}
@@ -388,7 +389,7 @@ window.ReportTab = function (ui) {
     main.innerHTML = `
       <section class="ins-card rp-tools">
         <div class="ins-card-head">
-          <div><h2>Report for your trainer</h2><p>Pick any dates above. The picture is always laid out as one page.</p></div>
+          <div><h2>Report for your trainer</h2><p>The picture is always one page, for the dates above.</p></div>
           <div class="rp-actions">
             <button type="button" class="btn-primary" data-rp-action="image">${canShareImage() ? "Share picture" : "Save picture"}</button>
             <button type="button" class="btn-secondary" data-rp-action="print">Print or PDF</button>
@@ -396,7 +397,7 @@ window.ReportTab = function (ui) {
         </div>
         <p id="rpNotice" class="bm-notice" role="status"></p>
         <label class="bm-field"><span>Note for your trainer (optional)</span>
-          <textarea id="rpNoteInput" rows="2" maxlength="${NOTE_LIMIT}" placeholder="Goals, niggles, questions">${esc(options.note)}</textarea></label>
+          <textarea id="rpNoteInput" rows="1" maxlength="${NOTE_LIMIT}" placeholder="Goals, niggles, questions">${esc(options.note)}</textarea></label>
         ${
           data.body.length
             ? `<label class="rp-check"><input type="checkbox" id="rpBody"${options.body ? " checked" : ""} /> Include body and recovery figures</label>`

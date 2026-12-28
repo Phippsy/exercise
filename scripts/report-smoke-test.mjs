@@ -88,7 +88,7 @@ async function assertFits(page, label) {
       outside: [...document.querySelectorAll(".rp-page *, .rp-tools *, .ins-toolbar > *")]
         .filter((el) => el.getBoundingClientRect().width && el.getBoundingClientRect().right > Math.max(right, innerWidth - 14) + 0.5)
         .map((el) => el.className.baseVal ?? el.className),
-      clipped: [...document.querySelectorAll(".ins-tabs a, .rp-cell, .rp-pill, .rp-kpi-value, .rp-list b, .rp-kpi-label")]
+      clipped: [...document.querySelectorAll(".ins-tabs a, .rp-cell, .rp-pill, .rp-kpi-value, .rp-list b, .rp-kpi-label, .rp-lift-side, .rp-actions button")]
         .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent.trim()),
     };
@@ -219,6 +219,13 @@ try {
   page = phone.page;
   await assertFits(page, "iPhone report");
   await shot(page, "report-iphone.png");
+  // Everything new is a comfortable tap, and the report starts on the first screen.
+  const small = await page.locator(".ins-toolbar a, .ins-toolbar button, .ins-toolbar summary, .rp-tools button, .rp-tools textarea, .rp-check")
+    .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height && el.getBoundingClientRect().height < 44).map((el) => el.textContent.trim()));
+  assert.deepEqual(small, [], "tap targets are at least 44px high");
+  assert.ok((await page.locator(".rp-page").boundingBox()).y < 600, "the report starts on the first screen");
+  assert.equal(await page.locator(".rp-lifts .rp-cell").first().isVisible(), false);
+  assert.match(await page.locator(".rp-lifts .rp-row").first().innerText(), /13 sessions · 39 sets · 364 reps\s+15 kg × 10\s+9 to 10 a set/);
   assert.equal(await page.locator('[data-rp-action="image"]').innerText(), "Share picture");
   await page.locator('[data-rp-action="image"]').tap();
   await page.waitForFunction(() => window.shared);
@@ -226,7 +233,7 @@ try {
   assert.equal(shared.type, "image/png");
   assert.ok(shared.size > 50000);
   assert.equal(await page.locator(".rp-offscreen").count(), 0, "nothing left behind");
-  for (const width of [375, 320]) {
+  for (const width of [430, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });
     await page.waitForTimeout(250);
     await assertFits(page, `${width}px report`);
@@ -240,7 +247,7 @@ try {
 
   assert.deepEqual(errors, [], "No browser runtime errors");
   console.log(`${browserName}: report checks passed: figures vs fixture, note, body figures, dates, picture vs page,`);
-  console.log("one-page printout, share sheet, 320/375/393/718/1280px, light and dark.");
+  console.log("one-page printout, share sheet, 320/375/393/430/718/1280px, light and dark.");
 } finally {
   await browser.close();
 }
