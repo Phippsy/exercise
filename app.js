@@ -1993,6 +1993,12 @@ class WorkoutTracker {
       const day = week.days.find((item) => item.key === key);
       return day.date.toLocaleDateString(undefined, { weekday: "short" });
     }).join(", ");
+    // Past days with sets but no Finish Workout. Today's is still under way.
+    const unfinished = (goal) => [...goal.startedDays].sort()
+      .filter((key) => key !== this.getLocalDateKey(now))
+      .flatMap((key) => goal.workoutIds
+        .filter((id) => this.getSessionsForDay(id, key).length > 0)
+        .map((id) => ({ id, key })));
     const progress = week.target ? Math.round(week.completed / week.target * 100) : 0;
     container.innerHTML = `
       <div class="weekly-heading">
@@ -2038,6 +2044,8 @@ class WorkoutTracker {
               <div class="weekly-goal-content">
                 <div class="weekly-goal-title"><h3>${this.escapeHtml(goal.label)}</h3><span>${goal.target ? `${goal.completedDays.size} / ${goal.target}` : `${goal.completedDays.size} days`}<span class="sr-only"> finished</span></span></div>
                 <p>${this.escapeHtml(status)}</p>
+                ${unfinished(goal).map(({ id, key }) => `
+                  <button type="button" class="weekly-finish-btn" data-finish-workout="${id}" data-finish-day="${key}">Mark ${this.escapeHtml(daysLabel([key]))} as finished${goal.workoutIds.length > 1 ? `<span class="sr-only">: ${this.escapeHtml(this.workouts.find((item) => item.id === id).name)}</span>` : ""}</button>`).join("")}
                 ${goal.workoutIds.length > 1 ? `
                   <label class="weekly-drill-picker"><span class="sr-only">Workout for ${this.escapeHtml(goal.label)}</span>
                     <select data-goal-workout="${index}">${goal.workoutIds.map((id) => {
@@ -2077,6 +2085,10 @@ class WorkoutTracker {
         this.weeklyOffset = Math.min(0, this.weeklyOffset + Number(button.dataset.weekStep));
         this.renderWeeklyProgramme();
       });
+    });
+    container.querySelectorAll("[data-finish-workout]").forEach((button) => {
+      button.addEventListener("click", () =>
+        this.finishPastWorkout(Number(button.dataset.finishWorkout), button.dataset.finishDay));
     });
     container.querySelectorAll("[data-start-goal]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -4252,19 +4264,21 @@ class WorkoutTracker {
   // Workout History & Sharing
   // ============================================
 
-  endCurrentWorkoutSession() {
-    if (!this.currentWorkout) return;
-
-    const todayKey = this.getLocalDateKey();
-    const todaysSessions = this.sessions.filter(
+  // A workout's logged sets from one day.
+  getSessionsForDay(workoutId, dayKey) {
+    return this.sessions.filter(
       (s) =>
-        s.workoutId === this.currentWorkout.id &&
-        this.getLocalDateKey(new Date(s.date)) === todayKey,
+        s.workoutId === workoutId &&
+        s.sets?.length > 0 &&
+        this.getLocalDateKey(new Date(s.date)) === dayKey,
     );
+  }
 
+  // The Workout History record for one day of a workout, made from its sets.
+  buildWorkoutSummary(workout, daySessions, date, plannedCount) {
     const exerciseMap = new Map();
 
-    todaysSessions.forEach((session) => {
+    daySessions.forEach((session) => {
       const existing = exerciseMap.get(session.exerciseName) || {
         name: session.exerciseName,
         muscleGroup: session.muscleGroup,
@@ -4288,25 +4302,66 @@ class WorkoutTracker {
 
     const exercises = Array.from(exerciseMap.values());
 
-    const sessionExercises = this.getActiveSessionExercises();
-
     const summary = {
       id: Date.now(),
-      workoutId: this.currentWorkout.id,
-      workoutName: this.currentWorkout.name,
-      date: new Date().toISOString(),
+      workoutId: workout.id,
+      workoutName: workout.name,
+      date,
       exercises,
       totalSets: exercises.reduce((sum, ex) => sum + ex.sets, 0),
       totalVolume:
         Math.round(exercises.reduce((sum, ex) => sum + ex.volume, 0) * 10) / 10,
       totalReps: exercises.reduce((sum, ex) => sum + ex.reps, 0),
       completionPct:
-        sessionExercises.length === 0
+        plannedCount === 0
           ? 0
-          : Math.round((exercises.length / sessionExercises.length) * 100),
+          : Math.round((exercises.length / plannedCount) * 100),
     };
 
     summary.headline = this.buildWorkoutHeadline(summary);
+    return summary;
+  }
+
+  // "Mark Thu as finished" in This week: for a past day that has logged sets
+  // but no Workout History record. Keeps the day it was done on, and adds no
+  // sets. Not sent to Google Sheets, which may already have them.
+  finishPastWorkout(workoutId, dayKey) {
+    const workout = this.workouts.find((w) => w.id === workoutId);
+    const daySessions = this.getSessionsForDay(workoutId, dayKey);
+    if (!workout || daySessions.length === 0) return;
+    const alreadyFinished = this.workoutHistory.some(
+      (entry) =>
+        entry.workoutId === workoutId &&
+        this.getLocalDateKey(new Date(entry.date)) === dayKey,
+    );
+    if (alreadyFinished) return;
+
+    const lastSet = Math.max(...daySessions.map((s) => new Date(s.date).getTime()));
+    const summary = this.buildWorkoutSummary(
+      workout,
+      daySessions,
+      new Date(lastSet).toISOString(),
+      (workout.exercises || []).length,
+    );
+    this.workoutHistory.push(summary);
+    this.workoutHistory.sort((a, b) => new Date(b.date) - new Date(a.date));
+    this.saveWorkoutHistory();
+    this.refreshInsights();
+    this.renderWorkoutList();
+    this.showSuccessMessage("Workout saved to history");
+  }
+
+  endCurrentWorkoutSession() {
+    if (!this.currentWorkout) return;
+
+    const todayKey = this.getLocalDateKey();
+    const todaysSessions = this.getSessionsForDay(this.currentWorkout.id, todayKey);
+    const summary = this.buildWorkoutSummary(
+      this.currentWorkout,
+      todaysSessions,
+      new Date().toISOString(),
+      this.getActiveSessionExercises().length,
+    );
 
     const existingIndex = this.workoutHistory.findIndex(
       (entry) =>
@@ -9158,6 +9213,7 @@ class WorkoutTracker {
 
       const payload = this._buildSyncPayload();
       const jsonData = JSON.stringify(payload);
+      const sentChange = localStorage.getItem("driveLastLocalChange") || "";
 
       if (this.driveRemoteInfo) {
         await this._driveUpdateFile(this.driveRemoteInfo.id, jsonData, payload);
@@ -9168,8 +9224,7 @@ class WorkoutTracker {
       const now = new Date().toISOString();
       this.driveLastPush = now;
       localStorage.setItem("driveLastPush", now);
-      this.driveLastLocalChange = "";
-      localStorage.setItem("driveLastLocalChange", "");
+      this._driveChangesSent(sentChange);
       await this.driveRefreshRemote();
       this._driveStatus(`Pushed · ${this._describePayload(payload)}`, "success");
       this._publishTrainerReport();
@@ -9209,16 +9264,28 @@ class WorkoutTracker {
           return { ok: false, cancelled: true };
         }
       }
+      const changeBefore = localStorage.getItem("driveLastLocalChange") || "";
       const resp = await this._driveRequest(
         `https://www.googleapis.com/drive/v3/files/${this.driveRemoteInfo.id}?alt=media`,
       );
       const payload = await resp.json();
-      this._applySyncPayload(payload);
       const now = new Date().toISOString();
+      if (askConfirm) {
+        // The user agreed to replace everything here with Drive's version.
+        this._applySyncPayload(payload);
+        this._driveChangesSent(localStorage.getItem("driveLastLocalChange") || "");
+      } else if ((localStorage.getItem("driveLastLocalChange") || "") !== changeBefore) {
+        // Something was saved during the download: combine, then upload.
+        this._applySyncPayload(this._mergePayload(payload));
+        this._markLocalChange();
+      } else {
+        const kept = this._keepUnsyncedRecords(payload);
+        this._applySyncPayload(payload);
+        if (kept) this._markLocalChange();
+        else this._driveChangesSent(changeBefore);
+      }
       this.driveLastPull = now;
       localStorage.setItem("driveLastPull", now);
-      this.driveLastLocalChange = "";
-      localStorage.setItem("driveLastLocalChange", "");
       this._driveStatus(`Pulled · ${this._describePayload(payload)}`, "success");
       this.showSuccessMessage("Pulled latest from Google Drive");
       this._rerenderAllAfterSync();
@@ -9265,6 +9332,64 @@ class WorkoutTracker {
       this.renderDriveSyncUI();
       return { ok: false };
     }
+  }
+
+  // Clears the "waiting to sync" flag, unless something was saved after the
+  // copy that was sent: that change isn't on Drive yet. Clearing it anyway
+  // made the next pull replace it (a finished workout was lost that way).
+  _driveChangesSent(sentChange) {
+    const current = localStorage.getItem("driveLastLocalChange") || "";
+    if (current !== sentChange) {
+      this.driveLastLocalChange = current;
+      this._driveScheduleAutoSync();
+      return;
+    }
+    this.driveLastLocalChange = "";
+    localStorage.setItem("driveLastLocalChange", "");
+  }
+
+  // An automatic pull never discards logged sets or finished workouts. Adds
+  // the ones only this device has to `payload`, and returns how many. Records
+  // of a workout or exercise that was deleted on the other device still go.
+  _keepUnsyncedRecords(payload) {
+    const d = payload?.data || payload?.payload;
+    if (!d) return 0;
+    const ids = (list) => new Set((list || []).map((item) => item.id));
+    const names = (list) => new Set((list || []).map((item) => (item.name || "").toLowerCase()));
+    const workoutsHere = ids(this.workouts);
+    const workoutsThere = ids(d.workouts);
+    const exercisesHere = names(this.exerciseLibrary);
+    const exercisesThere = names(d.exerciseLibrary);
+    const workoutGone = (id) =>
+      Array.isArray(d.workouts) && workoutsHere.has(id) && !workoutsThere.has(id);
+    const exerciseGone = (name) =>
+      Array.isArray(d.exerciseLibrary) && exercisesHere.has(name) && !exercisesThere.has(name);
+
+    if (d.maintenanceLog && typeof BenchmarkData !== "undefined") {
+      d.maintenanceLog = BenchmarkData.mergeLogs(this._readMaintenanceLog(), d.maintenanceLog);
+    }
+
+    let kept = 0;
+    if (Array.isArray(d.workoutSessions)) {
+      const key = (s) => `${s.date}|${s.workoutId || ""}|${(s.exerciseName || "").toLowerCase()}`;
+      // The id as well, because renaming an exercise changes the key.
+      const idKey = (s) => `${s.id}|${s.date}`;
+      const there = new Set(d.workoutSessions.flatMap((s) => [key(s), idKey(s)]));
+      const extra = this.sessions.filter((s) =>
+        !there.has(key(s)) && !(s.id && there.has(idKey(s))) &&
+        !workoutGone(s.workoutId) && !exerciseGone((s.exerciseName || "").toLowerCase()));
+      d.workoutSessions = [...d.workoutSessions, ...extra];
+      kept += extra.length;
+    }
+    if (Array.isArray(d.workoutHistory)) {
+      // One finish per workout per day: finishing again replaces it.
+      const key = (h) => `${h.workoutId}|${this.getLocalDateKey(new Date(h.date))}`;
+      const there = new Set(d.workoutHistory.map(key));
+      const extra = this.workoutHistory.filter((h) => !there.has(key(h)) && !workoutGone(h.workoutId));
+      d.workoutHistory = [...d.workoutHistory, ...extra];
+      kept += extra.length;
+    }
+    return kept;
   }
 
   // When this device last matched Drive, by pushing to it or pulling from it.

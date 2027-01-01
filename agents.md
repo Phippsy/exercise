@@ -145,7 +145,12 @@ Examples:
 
 ### Current Version
 
-**Current Version: 1.38.1** (as of 2026-12-28)
+**Current Version: 1.39.0** (as of 2027-01-01)
+
+- 1.39.0: Drive sync no longer loses a finished workout.
+  Cause: `drivePush()` cleared `driveLastLocalChange` when an upload ended, even if something had been saved since that upload's copy was made. Automatic uploads start about four seconds after a set is saved (since 1.34.0), so pressing Finish Workout just then left the finish on the device but marked as synced. Once another device pushed, the next pull replaced the history without it: the sets stayed, the finish went.
+  Fix: `_driveChangesSent()` clears the flag only if nothing changed since. Automatic pulls go through `_keepUnsyncedRecords()`, which keeps (and then uploads) sets and finishes that Drive doesn't have, unless their workout or exercise was deleted on the other device. A change saved during a download is merged. "Pull" in Manage still replaces everything, after asking. Check: `node scripts/drive-sync-race-test.mjs` (needs the local server).
+  New: in This week, a past day with sets but no finish offers "Mark Thu as finished" (`finishPastWorkout()`), which adds the history record with the day's real date. It adds no sets and sends nothing to Google Sheets.
 
 - 1.38.1: "Every exercise" starts with every movement open, on phones too. Folding one away is remembered while the page is open.
 

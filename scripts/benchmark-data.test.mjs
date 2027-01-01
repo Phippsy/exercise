@@ -355,6 +355,7 @@ test("the tracker carries the benchmark log through Drive merge, pull and backup
     localStorage: {
       getItem: (key) => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: (key) => storage.delete(key),
     },
   });
   for (const file of ["../exercise-names.js", "../benchmark-data.js", "../app.js"]) {

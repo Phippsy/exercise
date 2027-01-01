@@ -2767,6 +2767,26 @@ button {
   margin-top: 6px;
 }
 
+.weekly-finish-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-accent);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.weekly-finish-btn:hover {
+  background: var(--state-selected);
+}
+
 .weekly-drill-picker {
   display: block;
   margin-top: 10px;

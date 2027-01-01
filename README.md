@@ -128,6 +128,8 @@ complete a full drill workout each time.
   short micro-practice. The app does not advance drill weeks automatically.
 - A non-empty **Finish Workout** history entry counts as done. Saved exercise
   sets without a finish show as started, not completed.
+- Forgot to finish on an earlier day? Tap **Mark Thu as finished** under that
+  goal. It goes into Workout History with the day you did it.
 - Repeated finishes on the same day count once per workout; different Pincha
   drill templates on the same day count as one practice day.
 - Use the date arrows to review earlier weeks. No manual reset is needed
